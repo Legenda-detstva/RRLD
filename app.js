@@ -81,7 +81,7 @@ const DEFAULT_VEH = [
    ========================================================= */
 const uid = (p = 'v') => p + Math.random().toString(36).slice(2, 7);
 const blank = () => ({ clan: '', status: 'unknown', mine: false, notes: '', attacks: [], houses: {} });
-const blankHouse = () => ({ occupied: false, color: '', nicks: '', quality: '', fence: '', raid: { state: 'none', by: '' }, farms: [], vehicles: [], notes: '' });
+const blankHouse = () => ({ occupied: false, vacant: false, color: '', nicks: '', quality: '', fence: '', raid: { state: 'none', by: '' }, farms: [], vehicles: [], notes: '' });
 const newWipe = o => Object.assign({ id: uid('w'), name: '', serverId: '', start: '', days: 7 }, o);
 const BLANK_JSON = JSON.stringify(blank());
 
@@ -181,7 +181,7 @@ function toast(msg) {
 }
 
 function houseHasData(h) {
-  return !!(h.occupied || h.nicks || h.quality || h.fence || h.notes || h.farms.length || h.vehicles.length || h.raid.state !== 'none');
+  return !!(h.occupied || h.vacant || h.nicks || h.quality || h.fence || h.notes || h.farms.length || h.vehicles.length || h.raid.state !== 'none');
 }
 const splitNicks = s => String(s || '').split(/[,;\n]+/).map(x => x.trim()).filter(Boolean);
 
@@ -541,7 +541,7 @@ function tickWipe() {
   const segs = document.querySelectorAll('#wbar .wseg');
   const days = document.querySelectorAll('#wdays span');
   const now = Date.now();
-  let title = 'Настройте вайп', meta = 'Нажмите «Настроить вайп» и задайте дату и время старта', frac = 0;
+  let title = 'Задайте дату старта вайпа', meta = 'Откройте список вайпов справа сверху и нажмите карандаш, чтобы задать дату и время старта', frac = 0;
   if (!isNaN(startMs)) {
     const endMs = startMs + n * 864e5;
     frac = Math.max(0, Math.min(1, (now - startMs) / (endMs - startMs)));
@@ -602,7 +602,6 @@ wMenu.addEventListener('keydown', e => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('wsel-item')) { e.preventDefault(); e.target.click(); }
 });
 document.addEventListener('click', () => toggleWipeMenu(false));
-$('#wipeEdit').onclick = () => openWipeModal(state.active);
 
 /* =========================================================
    Статистика и подвал
@@ -628,7 +627,8 @@ function renderLegend() {
     <span class="lg"><i class="ring" style="border-color:var(--purple);background:#9455e688"></i>дом заселён</span>
     <span class="lg"><i class="ring" style="border-color:var(--us);background:#7ddc3c88"></i>дом вскрыли мы</span>
     <span class="lg"><i class="ring" style="border-color:var(--other);background:#ff9f1c88"></i>дом вскрыли другие</span>
-    <span class="lg"><i class="ring" style="border-color:var(--line-2)"></i>дом пока пуст</span>`;
+    <span class="lg"><i class="ring" style="border-color:#f5f5f7;background:#f5f5f7aa"></i>участок пустой</span>
+    <span class="lg"><i class="ring" style="border-color:var(--line-2)"></i>нет записей</span>`;
 }
 
 /* =========================================================
@@ -670,6 +670,7 @@ function plotState(h) {
 }
 function plotColor(h) {
   if (h.color) return h.color;
+  if (h.vacant) return '#f5f5f7';
   const s = plotState(h);
   return s === 'us' ? '#7ddc3c' : s === 'other' ? '#ff9f1c' : '#9455e6';
 }
@@ -695,6 +696,7 @@ function houseSummaryHTML(n, hn) {
   const q = QUALITY.find(x => x.id === h.quality), f = FENCES.find(x => x.id === h.fence);
   const vehs = h.vehicles.map(vehOf).filter(Boolean);
   const rows = [];
+  if (h.vacant) rows.push(['Участок', '⬜ пустой']); else if (h.occupied) rows.push(['Участок', emo('home') + ' заселён']);
   if (h.nicks) rows.push(['Ники', `${emo('user')} ${esc(h.nicks)}`]);
   if (q) rows.push(['Дом', `${emo(q.icon)} ${q.name}`]);
   if (f) rows.push(['Забор', `${emo(f.icon)} ${f.name}`]);
@@ -746,7 +748,9 @@ function editPanelHTML(n) {
 function houseFormHTML(n, hn) {
   const h = houseOf(n, hn);
   return `
-    <div class="field"><label class="check"><input type="checkbox" data-occ ${h.occupied ? 'checked' : ''}> Дом заселён</label></div>
+    <div class="field"><span class="lbl">Состояние участка</span><div class="opts">
+      ${segBtn('data-act="occ" data-v="occupied"', h.occupied, emo('home') + 'Дом заселён')}
+      ${segBtn('data-act="occ" data-v="vacant"', h.vacant, '⬜ Пустой участок')}</div></div>
     <div class="field"><span class="lbl">Заливка дома на схеме</span><div class="opts">
       <button type="button" class="opt ${!h.color ? 'on' : ''}" data-act="color" data-v="">Авто</button>
       ${FILL_COLORS.map(col => `<button type="button" class="swc ${h.color === col ? 'on' : ''}" data-act="color" data-v="${col}" style="background:${col}" aria-label="Цвет ${col}"></button>`).join('')}</div></div>
@@ -990,6 +994,11 @@ modal.addEventListener('click', e => {
     h.vehicles = h.vehicles.includes(id) ? h.vehicles.filter(x => x !== id) : [...h.vehicles, id];
     return after();
   }
+  if (act === 'occ' && h) {
+    if (el.dataset.v === 'occupied') { h.occupied = !h.occupied; if (h.occupied) h.vacant = false; }
+    else { h.vacant = !h.vacant; if (h.vacant) h.occupied = false; }
+    return after();
+  }
   if (act === 'color' && h) { h.color = el.dataset.v; return after(); }
   if (act === 'addfarm' && h) { h.farms.push({ type: el.dataset.t, raid: 'none', by: '' }); return after(); }
   if (act === 'delfarm' && h) { h.farms.splice(Number(el.dataset.i), 1); return after(); }
@@ -1030,7 +1039,6 @@ modal.addEventListener('change', e => {
   const t = e.target;
   if (!ctx || ctx.kind !== 'cell') return;
   const n = ctx.n;
-  if (t.dataset.occ !== undefined && ctx.house) { ensureHouse(n, ctx.house).occupied = t.checked; changed(); refreshPlots(); return; }
   if (t.dataset.f === 'status') { ensure(n).status = t.value; changed(); refreshIntel(); }
   if (t.dataset.f === 'mine') { ensure(n).mine = t.checked; changed(); refreshIntel(); }
   if (t.dataset.avenge !== undefined) { ensure(n).attacks[Number(t.dataset.avenge)].avenged = t.checked; changed(); refreshSide(); }

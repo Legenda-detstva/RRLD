@@ -1,5 +1,5 @@
 :root{
-  --gray-a:#26262a;          /* два серых фона с резким переходом, как в списке серверов */
+  --gray-a:#232327;          /* два серых, плавно переходящих друг в друга */
   --gray-b:#333338;
   --panel:rgba(30,30,34,.94);
   --panel-2:#2d2d33;
@@ -29,7 +29,7 @@
 html,body{margin:0}
 body{
   min-height:100vh;display:flex;flex-direction:column;
-  background:linear-gradient(115deg,var(--gray-a) 0 46%,var(--gray-b) 46% 100%) fixed;
+  background:linear-gradient(115deg,var(--gray-a) 0%,var(--gray-b) 100%) fixed;
   color:var(--text);font:15px/1.45 var(--font);
 }
 button,input,select,textarea{font:inherit;color:inherit}

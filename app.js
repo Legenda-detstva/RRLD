@@ -40,7 +40,7 @@ const POI = {
 const STATUSES = {
   unknown: { name: 'Не изучено',      color: '#4a4a56' },
   clean:   { name: 'Чисто',           color: '#4ade80' },
-  suspect: { name: 'Подозрительно',   color: '#ffb02e' },
+  suspect: { name: 'Не проверен',      color: '#ffb02e' },
   cheater: { name: 'Читеры',          color: '#d946ef' },
   ally:    { name: 'Свои / союзники', color: '#38bdf8' }
 };
@@ -118,7 +118,7 @@ function normalize(src) {
   const savedVeh = src && Array.isArray(src.vehicles) && src.vehicles.length ? src.vehicles : null;
   o.vehicles = (oldVer || !savedVeh ? DEFAULT_VEH : savedVeh).map(v => ({ ...v }));
   const validVeh = new Set(o.vehicles.map(v => v.id));
-  o.ui.filters = (o.ui.filters || []).map(f => f === 'veh:lambo' ? 'veh:buletti' : f).filter(f => !f.startsWith('veh:') || validVeh.has(f.slice(4)));
+  o.ui.filters = (o.ui.filters || []).map(f => f === 'veh:lambo' ? 'veh:buletti' : f).filter(f => f !== 'raid:other').filter(f => !f.startsWith('veh:') || validVeh.has(f.slice(4)));
   if (src && Array.isArray(src.wipes) && src.wipes.length) {
     o.wipes = src.wipes.map(w => newWipe(w));
     o.byWipe = {};
@@ -206,11 +206,11 @@ function flagsOf(c) {
   for (const h of Object.values(c.houses)) {
     h.vehicles.forEach(v => f.add('veh:' + v));
     if (h.raid.state === 'us') f.add('raid:us:house');
-    if (h.raid.state === 'other') f.add('raid:other');
+    if (h.raid.state === 'other') f.add('raid:other:house');
     h.farms.forEach(fm => {
       f.add('farm:' + fm.type);
       if (fm.raid === 'us') f.add('raid:us:' + fm.type);
-      if (fm.raid === 'other') f.add('raid:other');
+      if (fm.raid === 'other') f.add('raid:other:' + fm.type);
     });
   }
   return f;
@@ -451,6 +451,46 @@ $('#map').addEventListener('keydown', e => {
 });
 
 /* =========================================================
+   Списки: замеченные кланы и игроки
+   ========================================================= */
+function renderLists() {
+  const clans = new Map(), players = new Map();
+  for (let n = 1; n <= 51; n++) {
+    const c = cellOf(n), cn = c.clan.trim();
+    if (cn) {
+      const k = cn.toLowerCase();
+      if (!clans.has(k)) clans.set(k, { name: cn, cells: [], color: STATUSES[c.status].color });
+      clans.get(k).cells.push(n);
+    }
+    playersOf(n).forEach(p => {
+      const k = p.nick.toLowerCase();
+      if (!players.has(k)) players.set(k, { nick: p.nick, places: [] });
+      p.plots.forEach(pl => players.get(k).places.push({ n, plot: pl }));
+    });
+  }
+  const filtering = isFiltering();
+  const byName = (a, b) => a.localeCompare(b, 'ru');
+  const cl = [...clans.values()].sort((a, b) => byName(a.name, b.name));
+  const pl = [...players.values()].sort((a, b) => byName(a.nick, b.nick));
+  $('#clanCnt').textContent = cl.length ? cl.length : '';
+  $('#plCnt').textContent = pl.length ? pl.length : '';
+  $('#clanList').innerHTML = cl.length ? cl.map(x => `
+    <div class="li${filtering && !x.cells.some(matches) ? ' dim' : ''}">
+      <button type="button" class="nm" data-n="${x.cells[0]}"><i class="dot" style="background:${x.color}"></i>${esc(x.name)}</button>
+      <div class="places">${x.cells.map(n => `<button type="button" class="pl-chip" data-n="${n}">сота ${n}</button>`).join('')}</div>
+    </div>`).join('') : '<p class="empty">Пока никого не заметили.</p>';
+  $('#plList').innerHTML = pl.length ? pl.map(x => `
+    <div class="li${filtering && !x.places.some(p => matches(p.n)) ? ' dim' : ''}">
+      <button type="button" class="nm" data-n="${x.places[0].n}" data-h="${x.places[0].plot}">${emo('user')} ${esc(x.nick)}</button>
+      <div class="places">${x.places.map(p => `<button type="button" class="pl-chip" data-n="${p.n}" data-h="${p.plot}">сота ${p.n} · уч. ${p.plot}</button>`).join('')}</div>
+    </div>`).join('') : '<p class="empty">Пока никого не заметили.</p>';
+}
+$('.stage').addEventListener('click', e => {
+  const b = e.target.closest('.side [data-n]'); if (!b) return;
+  openCell(Number(b.dataset.n), b.dataset.h ? Number(b.dataset.h) : null);
+});
+
+/* =========================================================
    Фильтры
    ========================================================= */
 function filterDefs() {
@@ -458,7 +498,7 @@ function filterDefs() {
     { g: 'Техника', items: state.vehicles.map(v => ({ id: 'veh:' + v.id, icon: v.icon, label: v.name })) },
     { g: 'Постройки', items: [{ id: 'farm:plant', icon: 'plant', label: 'Плантации' }, { id: 'farm:lab', icon: 'lab', label: 'Лаборатории' }] },
     { g: 'Мы вскрыли', items: [{ id: 'raid:us:house', icon: 'home', label: 'Дом' }, { id: 'raid:us:lab', icon: 'lab', label: 'Лабу' }, { id: 'raid:us:plant', icon: 'plant', label: 'Плантацию' }] },
-    { g: 'Другие', items: [{ id: 'raid:other', icon: 'unlock', label: 'Вскрыли другие' }] },
+    { g: 'Вскрыли другие', items: [{ id: 'raid:other:house', icon: 'home', label: 'Дом' }, { id: 'raid:other:lab', icon: 'lab', label: 'Лабу' }, { id: 'raid:other:plant', icon: 'plant', label: 'Плантацию' }] },
     { g: 'Соседи', items: [{ id: 'cheater', icon: 'warn', label: 'Читеры' }, { id: 'attacked', icon: 'knife', label: 'Нападали на нас' }] }
   ];
 }
@@ -473,14 +513,14 @@ $('#filters').addEventListener('click', e => {
   const b = e.target.closest('.chip'); if (!b) return;
   const id = b.dataset.f, a = state.ui.filters;
   state.ui.filters = a.includes(id) ? a.filter(x => x !== id) : [...a, id];
-  save(); renderFilters(); renderMap();
+  save(); renderFilters(); renderMap(); renderLists();
 });
 $('#filterMode').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  state.ui.mode = b.dataset.m; save(); renderFilters(); renderMap();
+  state.ui.mode = b.dataset.m; save(); renderFilters(); renderMap(); renderLists();
 });
-$('#clearFilters').onclick = () => { state.ui.filters = []; state.ui.search = ''; $('#search').value = ''; save(); renderFilters(); renderMap(); };
-$('#search').addEventListener('input', e => { state.ui.search = e.target.value; save(); renderMap(); });
+$('#clearFilters').onclick = () => { state.ui.filters = []; state.ui.search = ''; $('#search').value = ''; save(); renderFilters(); renderMap(); renderLists(); };
+$('#search').addEventListener('input', e => { state.ui.search = e.target.value; save(); renderMap(); renderLists(); });
 
 /* =========================================================
    Вайп: время считается на лету
@@ -598,7 +638,7 @@ const overlay = $('#overlay'), modal = $('#modal');
 let ctx = null;   // {kind:'cell'|'summary'|'settings'|'wipe', ...}
 
 function openModal() { overlay.hidden = false; document.body.style.overflow = 'hidden'; }
-function closeModal() { overlay.hidden = true; document.body.style.overflow = ''; ctx = null; renderMap(); renderStats(); applyHeld(); }
+function closeModal() { overlay.hidden = true; document.body.style.overflow = ''; ctx = null; renderMap(); renderLists(); renderStats(); applyHeld(); }
 overlay.addEventListener('mousedown', e => { if (e.target === overlay) closeModal(); });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
@@ -766,7 +806,7 @@ function refreshPlots() {
   if (a) { a.href = ctx.house ? `${WIKI_MAP}?place=settlement-plot-${ctx.house}` : WIKI_MAP; a.textContent = (ctx.house ? 'Участок ' + ctx.house + ' на карте вики' : 'Карта поселения на вики') + ' ↗'; }
 }
 function refreshIntel() { const el = $('#mSub'); if (el) el.innerHTML = intelHTML(ctx.n); }
-function changed() { save(); renderMap(); }
+function changed() { save(); renderMap(); renderLists(); }
 
 /* --- окно вайпа: название, ID и календарь --- */
 function openWipeModal(id) {
@@ -1001,7 +1041,7 @@ modal.addEventListener('change', e => {
    ========================================================= */
 function renderAll() {
   $('#search').value = state.ui.search;
-  renderWipeSelect(); buildWipeBar(); tickWipe(); renderFilters(); renderMap(); renderStats(); renderLegend(); setSync(syncState);
+  renderWipeSelect(); buildWipeBar(); tickWipe(); renderFilters(); renderMap(); renderLists(); renderStats(); renderLegend(); setSync(syncState);
 }
 renderAll();
 setInterval(tickWipe, 1000);

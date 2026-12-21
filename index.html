@@ -52,7 +52,17 @@
   </section>
 
   <section class="stage">
-    <svg id="map" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Карта Хайлендса"></svg>
+    <aside class="side side-left" aria-label="Замеченные кланы">
+      <h2>Замеченные кланы <span class="cnt" id="clanCnt"></span></h2>
+      <div class="list" id="clanList"></div>
+    </aside>
+    <div class="mapbox">
+      <svg id="map" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Карта Хайлендса"></svg>
+    </div>
+    <aside class="side side-right" aria-label="Замеченные игроки">
+      <h2>Замеченные игроки <span class="cnt" id="plCnt"></span></h2>
+      <div class="list" id="plList"></div>
+    </aside>
   </section>
 </main>
 

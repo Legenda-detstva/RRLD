@@ -115,7 +115,7 @@ button{cursor:pointer}
 .btn.small{padding:5px 12px;font-size:13.5px}
 
 /* ---------- фильтры ---------- */
-main{flex:1;width:100%;max-width:1160px;margin:0 auto;padding:18px 16px 8px}
+main{flex:1;width:100%;max-width:1500px;margin:0 auto;padding:18px 16px 8px}
 .toolbar{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:11px}
 .tool-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 #search{flex:1;min-width:220px;background:var(--panel-3);border:1px solid var(--line-2);border-radius:10px;padding:8px 12px}
@@ -136,8 +136,22 @@ main{flex:1;width:100%;max-width:1160px;margin:0 auto;padding:18px 16px 8px}
 .chip.on{background:var(--lime-soft);border-color:var(--lime);color:var(--lime);font-weight:700}
 
 /* ---------- карта ---------- */
-.stage{margin-top:14px;display:flex;justify-content:center}
-#map{width:100%;max-width:900px;height:auto;display:block}
+.stage{margin-top:14px;display:grid;grid-template-columns:minmax(190px,250px) minmax(0,1fr) minmax(190px,250px);gap:14px;align-items:start}
+.mapbox{min-width:0}
+#map{width:100%;max-width:900px;height:auto;display:block;margin:0 auto}
+.side{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;max-height:680px;display:flex;flex-direction:column;min-width:0}
+.side h2{margin:0 0 9px;font:italic 800 15px var(--display);letter-spacing:.06em;text-transform:uppercase}
+.side .cnt{color:var(--lime);margin-left:4px}
+.list{overflow:auto;display:flex;flex-direction:column;gap:5px;padding-right:2px}
+.li{background:var(--panel-3);border:1px solid var(--line-2);border-radius:9px;padding:6px 8px;transition:opacity .15s}
+.li:hover{border-color:var(--dim)}
+.li.dim{opacity:.35}
+.li .nm{display:flex;align-items:center;gap:7px;width:100%;text-align:left;background:none;border:0;padding:0;color:var(--text);font-weight:700;font-size:14.5px;overflow-wrap:anywhere}
+.li .nm:hover{color:var(--lime)}
+.li .dot{width:9px;height:9px;border-radius:50%;flex:none}
+.li .places{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.pl-chip{font-size:12px;line-height:1.5;border:1px solid var(--line-2);border-radius:6px;padding:0 7px;background:var(--panel-2);color:var(--dim)}
+.pl-chip:hover{border-color:var(--lime);color:var(--lime)}
 .cell{cursor:pointer;transition:opacity .15s}
 .cell polygon.hex{stroke-width:2}
 .cell:hover polygon.hex{stroke:#fff!important}
@@ -154,13 +168,13 @@ main{flex:1;width:100%;max-width:1160px;margin:0 auto;padding:18px 16px 8px}
 
 /* ---------- подвал ---------- */
 .legend{
-  margin-top:14px;padding:16px 24px 26px;background:rgba(20,20,23,.9);border-top:1px solid var(--line);
-  display:flex;flex-wrap:wrap;gap:9px 26px;align-items:center;font-size:14px;color:var(--dim);
+  margin-top:14px;padding:10px 24px 14px;background:rgba(20,20,23,.9);border-top:1px solid var(--line);
+  display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;font-size:13px;line-height:1.3;color:var(--dim);
 }
 .legend b{font:italic 800 15px var(--display);letter-spacing:.08em;color:#fff}
-.legend .lg{display:inline-flex;align-items:center;gap:8px}
-.sw{width:16px;height:16px;border-radius:5px;border:2px solid;display:inline-block}
-.ring{width:18px;height:18px;border-radius:50%;border:3px solid;background:var(--panel-3);display:inline-block}
+.legend .lg{display:inline-flex;align-items:center;gap:5px}
+.sw{width:13px;height:13px;border-radius:4px;border:2px solid;display:inline-block}
+.ring{width:14px;height:14px;border-radius:50%;border:3px solid;background:var(--panel-3);display:inline-block}
 
 /* ---------- окна ---------- */
 .overlay{position:fixed;inset:0;z-index:20;background:rgba(10,10,13,.82);backdrop-filter:blur(5px);display:flex;align-items:flex-start;justify-content:center;padding:3vh 12px;overflow:auto}
@@ -263,6 +277,11 @@ main{flex:1;width:100%;max-width:1160px;margin:0 auto;padding:18px 16px 8px}
 }
 .toast.show{opacity:1;transform:translate(-50%,0)}
 
+@media (max-width:1100px){
+  .stage{grid-template-columns:1fr 1fr}
+  .mapbox{grid-column:1/-1;order:-1}
+  .side{max-height:340px}
+}
 @media (max-width:980px){
   .top{grid-template-columns:1fr;gap:14px}
   .wipe{justify-self:stretch;max-width:none}
@@ -275,5 +294,6 @@ main{flex:1;width:100%;max-width:1160px;margin:0 auto;padding:18px 16px 8px}
   .m-head h2{font-size:22px}
   .two{grid-template-columns:1fr}
   .s-row{flex-wrap:wrap}
+  .stage{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}

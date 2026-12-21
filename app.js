@@ -1,0 +1,1015 @@
+(() => {
+'use strict';
+
+/* =========================================================
+   Данные карты
+   ========================================================= */
+const KEY = 'legendary-detective-v1';
+const S = 40, SQ3 = Math.sqrt(3), HW = SQ3 * S / 2;
+const PLOTS = 31;                                   // участков в поселении (как на карте вики)
+const PLOT_POINTS = {"1": [0.6605, 0.2988], "2": [0.7337, 0.307], "3": [0.6302, 0.1686], "4": [0.7047, 0.1779], "5": [0.8058, 0.2023], "6": [0.8465, 0.2953], "7": [0.8547, 0.386], "8": [0.443, 0.207], "9": [0.2767, 0.157], "10": [0.164, 0.1837], "11": [0.114, 0.286], "12": [0.2535, 0.257], "13": [0.3012, 0.2988], "14": [0.2465, 0.4058], "15": [0.1442, 0.3581], "16": [0.1174, 0.4221], "17": [0.157, 0.5395], "18": [0.2395, 0.6535], "19": [0.1895, 0.7093], "20": [0.1535, 0.7744], "21": [0.2802, 0.8186], "22": [0.336, 0.7477], "23": [0.7953, 0.5744], "24": [0.7814, 0.6686], "25": [0.8953, 0.6081], "26": [0.8942, 0.6942], "27": [0.6605, 0.7744], "28": [0.7116, 0.8988], "29": [0.7919, 0.8709], "30": [0.4233, 0.8686], "31": [0.5837, 0.2837]};                // центры домов на скриншоте (доли ширины и высоты)
+const PLOT_SIZE = 860, PLOT_R = 27;
+const FILL_COLORS = ['#c3f52a', '#f97316', '#facc15', '#22c55e', '#38bdf8', '#a855f7', '#f5f5f7'];
+const WIKI_MAP = 'https://robrunwiki.com/map/settlement/';
+
+// Хайлендс (новая раскладка): ряд, смещение в половинках соты.
+// Числа — соты 1–51, слова — постройки района.
+const ROWS = [
+  [[1,-1]],
+  [[2,-6],[3,-4],[4,-2],[5,0],[6,2],[7,4],[8,6],[9,8]],
+  [[10,-7],[11,-5],[12,-3],[13,-1],[14,1],[15,3],['bag',5],[16,7]],
+  [[17,-6],['flask',-4],['sprout',-2],[18,0],[19,2],[20,4],[21,6]],
+  [[22,-5],[23,-3],[24,-1],[25,1],['sprout',3],['pills',5],[26,7]],
+  [[27,-6],[28,-4],['tent',-2],['base',0],[29,2],[30,4],[31,6]],
+  [[32,-5],[33,-3],['base',-1],['base',1],[34,3],[35,5],[36,7]],
+  [[37,-8],[38,-6],['crate',-4],['star',-2],[39,0],[40,2],[41,4],[42,6],[43,8]],
+  [[44,-5],[45,-3],[46,-1],[47,1],[48,3],[49,5]],
+  [[50,-2],['flask',0],[51,2]]
+];
+
+const POI = {
+  star:  '<polygon points="0,-14 4,-5 14,-4.5 6.5,2 9,12 0,6.5 -9,12 -6.5,2 -14,-4.5 -4,-5"/>',
+  flask: '<path d="M-4.5 -13h9v2.2h-1.6v6.3l8.2 13.8a2.4 2.4 0 0 1-2 3.7h-16.6a2.4 2.4 0 0 1-2-3.7l8.2-13.8v-6.3h-1.7z"/>',
+  crate: '<g fill="none" stroke="#8f7bb5" stroke-width="2.4"><rect x="-12" y="-12" width="24" height="24" rx="2"/><path d="M-12 4L4 -12M-12 12L12 -12M-4 12L12 -4"/></g>',
+  pills: '<g transform="rotate(-40)"><rect x="-14" y="-12" width="28" height="11" rx="5.5"/><rect x="-14" y="2" width="28" height="11" rx="5.5" opacity=".85"/></g>',
+  sprout:'<path d="M-1 14V0" stroke="#8f7bb5" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M-1 3C-3-8-11-10-15-8-14 3-7 7-1 3z"/><path d="M0 -1C1-11 8-15 14-13 14-3 7 2 0-1z"/>',
+  tent:  '<path d="M-15 11L-6 -8h12L15 11z"/><path d="M-4 11V5q4-5 8 0v6z" fill="#20202a"/>',
+  bag:   '<rect x="-14" y="-6" width="28" height="19" rx="3"/><path d="M-5 -6v-5h10v5" fill="none" stroke="#8f7bb5" stroke-width="2.6"/><rect x="-14" y="1" width="28" height="2.4" fill="#20202a"/>'
+};
+
+const STATUSES = {
+  unknown: { name: 'Не изучено',      color: '#4a4a56' },
+  clean:   { name: 'Чисто',           color: '#4ade80' },
+  suspect: { name: 'Подозрительно',   color: '#ffb02e' },
+  cheater: { name: 'Читеры',          color: '#d946ef' },
+  ally:    { name: 'Свои / союзники', color: '#38bdf8' }
+};
+const QUALITY = [
+  { id: 'trailer', name: 'Трейлер',       icon: 'trailer' },
+  { id: 'small',   name: 'Небольшой дом', icon: 'house' },
+  { id: 'mansion', name: 'Особняк',       icon: 'mansion' }
+];
+const FENCES = [
+  { id: 'none',     name: 'Нет',           icon: 'cross' },
+  { id: 'farm',     name: 'Фермерский',    icon: 'wheat' },
+  { id: 'chain',    name: 'Сетчатый',      icon: 'chain' },
+  { id: 'metal',    name: 'Металлический', icon: 'bolt' },
+  { id: 'concrete', name: 'Бетонный',      icon: 'brick' }
+];
+const FARMS = {
+  plant: { name: 'Плантация (теплица)', short: 'Плантация',   icon: 'plant' },
+  lab:   { name: 'Лаборатория',         short: 'Лаборатория', icon: 'lab' }
+};
+const RAID = { none: 'Нет', us: 'Мы', other: 'Другие' };
+
+// обычные эмодзи — рисуются шрифтом системы, отдельные файлы не нужны
+const EMO = {
+  heli: '🚁', sport: '🏎️', suv: '🚙', car: '🚗', star: '⭐',
+  plant: '🌿', lab: '🧪', unlock: '🔓', home: '🏠', user: '👤', warn: '⚠️',
+  brick: '🧱', chain: '🔗', bolt: '🔩', wheat: '🌾', trailer: '🏕️', house: '🏡', mansion: '🏰',
+  plus: '➕', cross: '❌', pencil: '✏️', knife: '🔪', gear: '⚙️'
+};
+const VEH_ICONS = ['heli', 'sport', 'suv', 'car', 'star'];
+const DEFAULT_VEH = [
+  { id: 'heli',    icon: 'heli',  name: 'Вертолёт' },
+  { id: 'buletti', icon: 'sport', name: 'Buletti' },
+  { id: 'royale',  icon: 'suv',   name: 'Royal E' }
+];
+
+/* =========================================================
+   Состояние: несколько вайпов, у каждого свои соты
+   ========================================================= */
+const uid = (p = 'v') => p + Math.random().toString(36).slice(2, 7);
+const blank = () => ({ clan: '', status: 'unknown', mine: false, notes: '', attacks: [], houses: {} });
+const blankHouse = () => ({ occupied: false, color: '', nicks: '', quality: '', fence: '', raid: { state: 'none', by: '' }, farms: [], vehicles: [], notes: '' });
+const newWipe = o => Object.assign({ id: uid('w'), name: '', serverId: '', start: '', days: 7 }, o);
+const BLANK_JSON = JSON.stringify(blank());
+
+function defaults() {
+  const w = newWipe({ id: 'w1', name: 'Мой сервер' });
+  return { version: 4, myClan: '', vehicles: DEFAULT_VEH.map(v => ({ ...v })),
+           wipes: [w], byWipe: { w1: {} }, active: 'w1',
+           ui: { filters: [], mode: 'any', search: '' } };
+}
+function normCell(raw, validVeh) {
+  const c = Object.assign(blank(), raw || {});
+  delete c.layout;
+  c.attacks = Array.isArray(c.attacks) ? c.attacks : [];
+  c.houses = c.houses || {};
+  for (const h in c.houses) {
+    const hh = Object.assign(blankHouse(), c.houses[h]);
+    hh.raid = Object.assign({ state: 'none', by: '' }, hh.raid);
+    hh.farms = Array.isArray(hh.farms) ? hh.farms : [];
+    hh.vehicles = (Array.isArray(hh.vehicles) ? hh.vehicles : []).map(v => v === 'lambo' ? 'buletti' : v).filter(v => !validVeh || validVeh.has(v));
+    c.houses[h] = hh;
+  }
+  return c;
+}
+function normCells(raw, validVeh) {
+  const out = {};
+  for (const n in (raw || {})) out[n] = normCell(raw[n], validVeh);
+  return out;
+}
+function normalize(src) {
+  const o = Object.assign(defaults(), src || {});
+  const oldVer = !src || (src.version || 1) < 4;
+  o.version = 4;
+  o.ui = Object.assign(defaults().ui, src && src.ui);
+  const savedVeh = src && Array.isArray(src.vehicles) && src.vehicles.length ? src.vehicles : null;
+  o.vehicles = (oldVer || !savedVeh ? DEFAULT_VEH : savedVeh).map(v => ({ ...v }));
+  const validVeh = new Set(o.vehicles.map(v => v.id));
+  o.ui.filters = (o.ui.filters || []).map(f => f === 'veh:lambo' ? 'veh:buletti' : f).filter(f => !f.startsWith('veh:') || validVeh.has(f.slice(4)));
+  if (src && Array.isArray(src.wipes) && src.wipes.length) {
+    o.wipes = src.wipes.map(w => newWipe(w));
+    o.byWipe = {};
+    o.wipes.forEach(w => { o.byWipe[w.id] = normCells(src.byWipe && src.byWipe[w.id], validVeh); });
+  } else {                                           // перенос старых данных: один вайп
+    const w = newWipe({ id: 'w1', name: 'Мой сервер', start: (src && src.wipe && src.wipe.start) || '', days: Math.max(1, Math.min(30, parseInt(src && src.wipeDays) || 7)) });
+    o.wipes = [w];
+    o.byWipe = { w1: normCells(src && src.cells, validVeh) };
+    o.active = 'w1';
+  }
+  delete o.cells; delete o.wipe; delete o.wipeDays;
+  return o;
+}
+function load() {
+  try { const raw = localStorage.getItem(KEY); if (raw) return normalize(JSON.parse(raw)); } catch (e) { /* ignore */ }
+  return defaults();
+}
+let state = load();
+// state.cells — «окно» на соты выбранного вайпа (в сохранение не попадает)
+function bind() {
+  if (!state.wipes.length) state.wipes.push(newWipe({ name: 'Мой сервер' }));
+  state.wipes.forEach(w => { if (!state.byWipe[w.id]) state.byWipe[w.id] = {}; });
+  if (!state.wipes.some(w => w.id === state.active)) state.active = state.wipes[state.wipes.length - 1].id;
+  Object.defineProperty(state, 'cells', { value: state.byWipe[state.active], enumerable: false, writable: true, configurable: true });
+}
+bind();
+const curWipe = () => state.wipes.find(w => w.id === state.active);
+
+let saveFailed = false;
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); }
+  catch (e) { if (!saveFailed) { saveFailed = true; toast('Браузер не даёт сохранить данные — сделайте экспорт'); } }
+  if (cloudOn && synced) detectChanges();
+}
+
+const cellOf = n => state.cells[n] || blank();
+const ensure = n => state.cells[n] || (state.cells[n] = blank());
+const houseOf = (n, h) => (cellOf(n).houses[h]) || blankHouse();
+const ensureHouse = (n, h) => { const c = ensure(n); return c.houses[h] || (c.houses[h] = blankHouse()); };
+
+/* =========================================================
+   Утилиты
+   ========================================================= */
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+const pad = n => String(n).padStart(2, '0');
+const emo = name => `<span class="emo" aria-hidden="true">${EMO[name] || ''}</span>`;
+const vehOf = id => state.vehicles.find(v => v.id === id);
+const sameName = (a, b) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+const isMine = c => c.mine || sameName(c.clan, state.myClan);
+const fmtDT = ts => new Date(ts).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const fmtStart = w => w.start ? new Date(w.start).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'дата не задана';
+const stamp = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const nowLocalInput = () => { const d = new Date(); d.setSeconds(0, 0); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+function houseHasData(h) {
+  return !!(h.occupied || h.nicks || h.quality || h.fence || h.notes || h.farms.length || h.vehicles.length || h.raid.state !== 'none');
+}
+const splitNicks = s => String(s || '').split(/[,;\n]+/).map(x => x.trim()).filter(Boolean);
+
+// игроки, которых заметили на соте, с номерами участков
+function playersOf(n) {
+  const map = new Map();
+  Object.keys(cellOf(n).houses).map(Number).sort((a, b) => a - b).forEach(pn => {
+    splitNicks(cellOf(n).houses[pn].nicks).forEach(nick => {
+      const k = nick.toLowerCase();
+      if (!map.has(k)) map.set(k, { nick, plots: [] });
+      map.get(k).plots.push(pn);
+    });
+  });
+  return [...map.values()];
+}
+
+// что есть в соте — для фильтров
+function flagsOf(c) {
+  const f = new Set();
+  if (c.status === 'cheater') f.add('cheater');
+  if (c.attacks.some(a => !a.avenged)) f.add('attacked');
+  for (const h of Object.values(c.houses)) {
+    h.vehicles.forEach(v => f.add('veh:' + v));
+    if (h.raid.state === 'us') f.add('raid:us:house');
+    if (h.raid.state === 'other') f.add('raid:other');
+    h.farms.forEach(fm => {
+      f.add('farm:' + fm.type);
+      if (fm.raid === 'us') f.add('raid:us:' + fm.type);
+      if (fm.raid === 'other') f.add('raid:other');
+    });
+  }
+  return f;
+}
+function haystack(c, n) {
+  const parts = [n, c.clan, c.notes];
+  c.attacks.forEach(a => parts.push(a.who, a.note));
+  Object.values(c.houses).forEach(h => {
+    parts.push(h.nicks, h.notes, h.raid.by);
+    h.farms.forEach(f => parts.push(f.by));
+  });
+  return parts.join(' ').toLowerCase();
+}
+function isFiltering() { return state.ui.filters.length > 0 || state.ui.search.trim() !== ''; }
+function matches(n) {
+  const c = cellOf(n), ui = state.ui;
+  if (ui.filters.length) {
+    const f = flagsOf(c);
+    const ok = ui.mode === 'all' ? ui.filters.every(x => f.has(x)) : ui.filters.some(x => f.has(x));
+    if (!ok) return false;
+  }
+  const q = ui.search.trim().toLowerCase();
+  return !q || haystack(c, n).includes(q);
+}
+
+/* =========================================================
+   Общая база клана (Supabase): без аккаунтов, вход по паролю клана
+   ========================================================= */
+const CLOUD = window.CLOUD || {};
+const cloudOn = !!(CLOUD.url && CLOUD.key);
+let cloudPass = '';
+try { cloudPass = localStorage.getItem('cd-pass') || ''; } catch (e) { /* ignore */ }
+const snap = {};                 // ключ -> JSON так, как он лежит на сервере
+const dirty = new Set();         // что изменили у себя и ещё не отправили
+const held = new Map();          // чужие правки открытой соты: применим после закрытия окна
+let since = '1970-01-01T00:00:00Z', flushSeq = 0, synced = false, pulling = false, pushTimer = null;
+let syncState = cloudOn ? (cloudPass ? 'connecting' : 'nopass') : 'off';
+const SYNC_TXT = { nopass: 'Введите пароль клана', connecting: 'Подключаюсь…', ok: 'Общая карта · онлайн', saving: 'Сохраняю…', offline: 'Нет связи, повторю', badpass: 'Неверный пароль', nosetup: 'База ещё не настроена' };
+
+function setSync(s) {
+  syncState = s;
+  const el = $('#sync'); if (!el) return;
+  if (!cloudOn) { el.hidden = true; return; }
+  el.hidden = false;
+  el.className = 'sync ' + (s === 'ok' ? 'ok' : (s === 'saving' || s === 'connecting') ? s : 'bad');
+  el.innerHTML = '<i></i>' + SYNC_TXT[s];
+}
+
+async function rpc(fn, args) {
+  const r = await fetch(CLOUD.url.replace(/\/+$/, '') + '/rest/v1/rpc/' + fn, {
+    method: 'POST', headers: { apikey: CLOUD.key, 'Content-Type': 'application/json' }, body: JSON.stringify(args)
+  });
+  if (!r.ok) {
+    let msg = ''; try { msg = (await r.json()).message || ''; } catch (e) { /* ignore */ }
+    throw new Error(msg || ('HTTP ' + r.status));
+  }
+  const t = await r.text();
+  return t ? JSON.parse(t) : null;
+}
+
+const metaOf = () => ({ myClan: state.myClan, vehicles: state.vehicles, wipes: state.wipes });
+function keyJSON(k) {
+  if (k === 'meta') return JSON.stringify(metaOf());
+  const m = /^cell:([^:]+):(\d+)$/.exec(k); if (!m) return null;
+  const c = state.byWipe[m[1]] && state.byWipe[m[1]][m[2]];
+  if (!c) return null;
+  const j = JSON.stringify(c);
+  return j === BLANK_JSON ? null : j;
+}
+function currentKeys() {
+  const keys = new Set(['meta', ...Object.keys(snap)]);
+  for (const w in state.byWipe) for (const n in state.byWipe[w]) keys.add(`cell:${w}:${n}`);
+  return keys;
+}
+function detectChanges() {
+  currentKeys().forEach(k => {
+    const cur = keyJSON(k);
+    if (cur !== (snap[k] ?? null)) { snap[k] = cur; markDirty(k); }
+  });
+}
+function markDirty(k) {
+  dirty.add(k); setSync('saving');
+  clearTimeout(pushTimer); pushTimer = setTimeout(flush, 700);
+}
+async function flush() {
+  if (!cloudOn || !cloudPass || !synced || !dirty.size) return;
+  flushSeq++;
+  for (const k of [...dirty]) {
+    dirty.delete(k);
+    try {
+      const j = keyJSON(k);
+      if (j === null) await rpc('cd_del', { p_pw: cloudPass, p_k: k });
+      else await rpc('cd_put', { p_pw: cloudPass, p_k: k, p_d: JSON.parse(j) });
+      held.delete(k);
+    } catch (e) { dirty.add(k); syncError(e); return; }
+  }
+  flushSeq++;
+  if (dirty.size) { clearTimeout(pushTimer); pushTimer = setTimeout(flush, 300); } else setSync('ok');
+}
+function syncError(e) {
+  const m = String((e && e.message) || '');
+  if (/bad password/i.test(m)) { cloudPass = ''; try { localStorage.removeItem('cd-pass'); } catch (_) { /* ignore */ } setSync('badpass'); }
+  else if (/could not find the function|PGRST202|HTTP 404/i.test(m)) setSync('nosetup');
+  else setSync('offline');
+}
+const hasLocalData = () => Object.values(state.byWipe).some(b => Object.values(b).some(c => JSON.stringify(c) !== BLANK_JSON));
+
+function firstSync(rows) {
+  const localHas = hasLocalData();
+  if (!rows.length) { synced = true; try { localStorage.setItem('cd-synced', '1'); } catch (e) { /* ignore */ } detectChanges(); return; }
+  let wasSynced = false; try { wasSynced = !!localStorage.getItem('cd-synced'); } catch (e) { /* ignore */ }
+  if (localHas && !wasSynced) { download(`legendary-detective-local-backup-${stamp()}.json`); toast('Подключились к общей карте. Прежние данные этого устройства сохранены в файл.'); }
+  for (const w in state.byWipe) for (const n in state.byWipe[w]) delete state.byWipe[w][n];   // сервер главнее
+  applyRows(rows);
+  synced = true; try { localStorage.setItem('cd-synced', '1'); } catch (e) { /* ignore */ }
+}
+
+function applyRows(rows) {
+  let touched = false;
+  for (const r of rows) if (r.u > since) since = r.u;
+  rows.filter(r => r.k === 'meta').forEach(r => {
+    const m = r.d || {};
+    if (typeof m.myClan === 'string') state.myClan = m.myClan;
+    if (Array.isArray(m.vehicles) && m.vehicles.length) state.vehicles = m.vehicles.map(v => ({ ...v }));
+    if (Array.isArray(m.wipes) && m.wipes.length) state.wipes = m.wipes.map(w => newWipe(w));
+    for (const w in state.byWipe) if (!state.wipes.some(x => x.id === w)) delete state.byWipe[w];
+    bind();
+    snap.meta = JSON.stringify(metaOf()); touched = true;
+  });
+  rows.filter(r => r.k !== 'meta').forEach(r => {
+    const m = /^cell:([^:]+):(\d+)$/.exec(r.k); if (!m) return;
+    const wid = m[1], n = m[2];
+    if (ctx && ctx.kind === 'cell' && state.active === wid && String(ctx.n) === n) { held.set(r.k, r); return; }
+    const bucket = state.byWipe[wid] || (state.byWipe[wid] = {});
+    if (r.gone) delete bucket[n]; else bucket[n] = normCell(r.d);
+    snap[r.k] = keyJSON(r.k);
+    touched = true;
+  });
+  if (touched) { save(); renderAll(); if (ctx && ctx.kind === 'summary') modal.innerHTML = summaryHTML(); }
+}
+function applyHeld() {
+  if (!held.size) return;
+  const rows = [...held.values()].filter(r => !dirty.has(r.k)); held.clear();
+  if (rows.length) applyRows(rows);
+}
+
+async function pull() {
+  if (!cloudOn || !cloudPass || pulling || dirty.size) return;
+  pulling = true; const seq = flushSeq;
+  try {
+    const rows = await rpc('cd_get', { p_pw: cloudPass, p_since: since });
+    if (seq !== flushSeq || dirty.size) return;        // как раз что-то отправляли: применим при следующем опросе
+    if (!synced) firstSync(rows); else applyRows(rows);
+    setSync('ok');
+  } catch (e) { syncError(e); }
+  finally { pulling = false; }
+}
+function askPass() {
+  const p = window.prompt('Общий пароль клана:', '');
+  if (p === null || !p.trim()) return;
+  cloudPass = p.trim(); try { localStorage.setItem('cd-pass', cloudPass); } catch (e) { /* ignore */ }
+  setSync('connecting'); pull();
+}
+$('#sync').addEventListener('click', askPass);
+
+/* =========================================================
+   Карта Хайлендса
+   ========================================================= */
+const hexes = [];
+ROWS.forEach((row, r) => row.forEach(([id, xh]) => hexes.push({ id, xh, row: r, x: xh * HW, y: r * 1.5 * S })));
+const occ = new Set(hexes.map(h => h.row + ',' + h.xh));
+const DIRS = [[0, 2], [1, 1], [1, -1], [0, -2], [-1, -1], [-1, 1]];
+const vtx = (h, i) => [h.x + S * Math.cos((60 * i - 30) * Math.PI / 180), h.y + S * Math.sin((60 * i - 30) * Math.PI / 180)];
+const hexPts = (h, k = 1) => [0, 1, 2, 3, 4, 5].map(i => { const [px, py] = vtx(h, i); return ((px - h.x) * k + h.x).toFixed(1) + ',' + ((py - h.y) * k + h.y).toFixed(1); }).join(' ');
+const shortClan = s => { s = (s || '').trim(); return s.length > 11 ? s.slice(0, 10) + '…' : s; };
+
+function renderMap() {
+  const filtering = isFiltering();
+  let cellsSvg = '';
+  const baseHexes = hexes.filter(h => h.id === 'base');
+
+  hexes.forEach(h => {
+    if (typeof h.id === 'number') {
+      const n = h.id, c = cellOf(n);
+      const none = c.status === 'unknown';
+      const col = STATUSES[c.status].color;
+      const style = none ? 'fill:#25252b;stroke:#3f3f4b' : `fill:${col};fill-opacity:.42;stroke:${col}`;
+      const dim = filtering && !matches(n);
+      const hit = filtering && !dim;
+      const hasClan = !!c.clan.trim();
+      let g = `<g class="cell${dim ? ' dim' : ''}" data-n="${n}" tabindex="0" role="button" aria-label="Сота ${n}${hasClan ? ', ' + esc(c.clan) : ''}">`;
+      g += `<polygon class="hex" points="${hexPts(h)}" style="${style}"/>`;
+      if (isMine(c)) g += `<polygon class="mine" points="${hexPts(h, .86)}"/>`;
+      if (hit) g += `<polygon class="hit" points="${hexPts(h)}"/>`;
+      g += `<text class="num" x="${h.x}" y="${hasClan ? h.y - 2 : h.y + 7}">${n}</text>`;
+      if (hasClan) g += `<text class="clan" x="${h.x}" y="${h.y + 14}">${esc(shortClan(c.clan))}</text>`;
+      if (c.attacks.some(a => !a.avenged)) {
+        g += `<g transform="translate(${h.x + 19} ${h.y - 24})"><circle r="11.5" fill="#1b1b21" stroke="#ff9f1c" stroke-width="1.6"/><text class="kn" y="4.6">${EMO.knife}</text></g>`;
+      }
+      g += '</g>';
+      cellsSvg += g;
+    } else if (h.id !== 'base') {
+      cellsSvg += `<g class="poi"><polygon points="${hexPts(h)}" fill="#1f1f27" style="stroke:#34344a"/><g class="ico" transform="translate(${h.x} ${h.y}) scale(.9)">${POI[h.id]}</g></g>`;
+    }
+  });
+
+  // центральная постройка из трёх сот
+  if (baseHexes.length) {
+    const cx = baseHexes.reduce((a, h) => a + h.x, 0) / baseHexes.length;
+    const cy = baseHexes.reduce((a, h) => a + h.y, 0) / baseHexes.length;
+    const polys = baseHexes.map(h => `<polygon points="${hexPts(h)}" fill="#2a2638" stroke="#2a2638" stroke-width="1.5"/>`).join('');
+    cellsSvg += `<g class="poi">${polys}<g transform="translate(${cx} ${cy + 2})"><path d="M-24 -2L0 -16L24 -4V14H-24z" fill="#46395f" stroke="#a98be0" stroke-width="2.5" stroke-linejoin="round"/><rect x="-8" y="2" width="16" height="12" fill="#1d1a26"/></g></g>`;
+  }
+
+  // граница района
+  let d = '';
+  hexes.forEach(h => DIRS.forEach(([dr, dx], i) => {
+    if (!occ.has((h.row + dr) + ',' + (h.xh + dx))) {
+      const a = vtx(h, i), b = vtx(h, (i + 1) % 6);
+      d += `M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
+    }
+  }));
+
+  const minX = Math.min(...hexes.map(h => h.x)) - HW - 10, maxX = Math.max(...hexes.map(h => h.x)) + HW + 10;
+  const minY = Math.min(...hexes.map(h => h.y)) - S - 10, maxY = Math.max(...hexes.map(h => h.y)) + S + 10;
+  const svg = $('#map');
+  svg.setAttribute('viewBox', `${minX} ${minY} ${maxX - minX} ${maxY - minY}`);
+  svg.innerHTML = cellsSvg + `<path class="outline" d="${d}"/>`;
+}
+
+$('#map').addEventListener('click', e => {
+  const g = e.target.closest('.cell'); if (g) openCell(Number(g.dataset.n));
+});
+$('#map').addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('cell')) {
+    e.preventDefault(); openCell(Number(e.target.dataset.n));
+  }
+});
+
+/* =========================================================
+   Фильтры
+   ========================================================= */
+function filterDefs() {
+  return [
+    { g: 'Техника', items: state.vehicles.map(v => ({ id: 'veh:' + v.id, icon: v.icon, label: v.name })) },
+    { g: 'Постройки', items: [{ id: 'farm:plant', icon: 'plant', label: 'Плантации' }, { id: 'farm:lab', icon: 'lab', label: 'Лаборатории' }] },
+    { g: 'Мы вскрыли', items: [{ id: 'raid:us:house', icon: 'home', label: 'Дом' }, { id: 'raid:us:lab', icon: 'lab', label: 'Лабу' }, { id: 'raid:us:plant', icon: 'plant', label: 'Плантацию' }] },
+    { g: 'Другие', items: [{ id: 'raid:other', icon: 'unlock', label: 'Вскрыли другие' }] },
+    { g: 'Соседи', items: [{ id: 'cheater', icon: 'warn', label: 'Читеры' }, { id: 'attacked', icon: 'knife', label: 'Нападали на нас' }] }
+  ];
+}
+function renderFilters() {
+  $('#filters').innerHTML = filterDefs().map(grp => `
+    <div class="fgroup"><span>${grp.g}:</span>${grp.items.map(it => `
+      <button class="chip ${state.ui.filters.includes(it.id) ? 'on' : ''}" data-f="${esc(it.id)}">${emo(it.icon)}${esc(it.label)}</button>`).join('')}
+    </div>`).join('');
+  document.querySelectorAll('#filterMode button').forEach(b => b.classList.toggle('on', b.dataset.m === state.ui.mode));
+}
+$('#filters').addEventListener('click', e => {
+  const b = e.target.closest('.chip'); if (!b) return;
+  const id = b.dataset.f, a = state.ui.filters;
+  state.ui.filters = a.includes(id) ? a.filter(x => x !== id) : [...a, id];
+  save(); renderFilters(); renderMap();
+});
+$('#filterMode').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  state.ui.mode = b.dataset.m; save(); renderFilters(); renderMap();
+});
+$('#clearFilters').onclick = () => { state.ui.filters = []; state.ui.search = ''; $('#search').value = ''; save(); renderFilters(); renderMap(); };
+$('#search').addEventListener('input', e => { state.ui.search = e.target.value; save(); renderMap(); });
+
+/* =========================================================
+   Вайп: время считается на лету
+   ========================================================= */
+function buildWipeBar() {
+  const n = curWipe().days;
+  $('#wbar').innerHTML = Array.from({ length: n }, () => '<div class="wseg"><i></i></div>').join('');
+  $('#wdays').innerHTML = Array.from({ length: n }, (_, i) => `<span>Д${i + 1}</span>`).join('');
+}
+function dur(ms) {
+  const t = Math.max(0, Math.floor(ms / 1000));
+  const d = Math.floor(t / 86400), h = Math.floor(t % 86400 / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
+  return (d ? d + ' д ' : '') + `${pad(h)}:${pad(m)}:${pad(s)}`;
+}
+function tickWipe() {
+  const w = curWipe(), n = w.days;
+  const startMs = w.start ? new Date(w.start).getTime() : NaN;
+  const segs = document.querySelectorAll('#wbar .wseg');
+  const days = document.querySelectorAll('#wdays span');
+  const now = Date.now();
+  let title = 'Настройте вайп', meta = 'Нажмите «Настроить вайп» и задайте дату и время старта', frac = 0;
+  if (!isNaN(startMs)) {
+    const endMs = startMs + n * 864e5;
+    frac = Math.max(0, Math.min(1, (now - startMs) / (endMs - startMs)));
+    const endTxt = new Date(endMs).toLocaleString('ru-RU', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    if (now < startMs) { title = `До старта <small>${dur(startMs - now)}</small>`; meta = `Конец вайпа: ${endTxt}`; }
+    else if (now >= endMs) { title = 'Вайп завершён'; meta = `Закончился ${endTxt}. Новый вайп создаётся в списке справа сверху.`; }
+    else {
+      const day = Math.min(n, Math.floor(frac * n) + 1);
+      title = `День ${day} из ${n} <small>· осталось ${dur(endMs - now)}</small>`;
+      meta = `Прошло ${dur(now - startMs)} · конец вайпа: ${endTxt}`;
+    }
+  }
+  if (segs.length !== n) buildWipeBar();
+  document.querySelectorAll('#wbar .wseg').forEach((s, i) => {
+    const f = Math.max(0, Math.min(1, frac * n - i));
+    s.firstElementChild.style.width = (f * 100).toFixed(2) + '%';
+  });
+  const cur = (!isNaN(startMs) && frac > 0 && frac < 1) ? Math.floor(frac * n) : -1;
+  document.querySelectorAll('#wdays span').forEach((d, i) => d.classList.toggle('now', i === cur));
+  $('#wipeNow').innerHTML = title;
+  $('#wipeMeta').textContent = meta;
+  $('#wbar').setAttribute('aria-valuenow', Math.round(frac * 100));
+}
+
+/* выпадающий список вайпов */
+const wMenu = $('#wselMenu'), wBtn = $('#wselBtn');
+function renderWipeSelect() {
+  const w = curWipe();
+  $('#wselMain').textContent = (w.name || 'Без названия') + (w.serverId ? ' · ' + w.serverId : '');
+  $('#wselSub').textContent = 'старт ' + fmtStart(w);
+  const list = [...state.wipes].sort((a, b) => (b.start || '').localeCompare(a.start || ''));
+  wMenu.innerHTML = list.map(x => `
+    <div class="wsel-item ${x.id === state.active ? 'active' : ''}" role="option" aria-selected="${x.id === state.active}" tabindex="0" data-w="${esc(x.id)}">
+      <span><b>${esc(x.name || 'Без названия')}</b>${x.serverId ? `<span class="sid">${esc(x.serverId)}</span>` : ''}</span>
+      <button type="button" class="wedit" data-edit="${esc(x.id)}" aria-label="Изменить вайп">${emo('pencil')}</button>
+      <small>старт ${fmtStart(x)}</small>
+    </div>`).join('') + `
+    <div class="wsel-foot">
+      <button type="button" class="btn" data-wact="new">${emo('plus')} Новый вайп</button>
+      <button type="button" class="btn" data-wact="settings">${emo('gear')} Настройки</button>
+    </div>`;
+}
+function toggleWipeMenu(open) {
+  const show = open === undefined ? wMenu.hidden : open;
+  wMenu.hidden = !show; wBtn.setAttribute('aria-expanded', String(show));
+}
+wBtn.addEventListener('click', e => { e.stopPropagation(); toggleWipeMenu(); });
+wMenu.addEventListener('click', e => {
+  e.stopPropagation();
+  const ed = e.target.closest('[data-edit]');
+  if (ed) { toggleWipeMenu(false); return openWipeModal(ed.dataset.edit); }
+  const act = e.target.closest('[data-wact]');
+  if (act) { toggleWipeMenu(false); return act.dataset.wact === 'new' ? openWipeModal(null) : openSettings(); }
+  const it = e.target.closest('.wsel-item');
+  if (it) { state.active = it.dataset.w; bind(); save(); toggleWipeMenu(false); renderAll(); }
+});
+wMenu.addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('wsel-item')) { e.preventDefault(); e.target.click(); }
+});
+document.addEventListener('click', () => toggleWipeMenu(false));
+$('#wipeEdit').onclick = () => openWipeModal(state.active);
+
+/* =========================================================
+   Статистика и подвал
+   ========================================================= */
+function renderStats() {
+  let filled = 0, cheaters = 0, raided = 0, attacks = 0;
+  for (let n = 1; n <= 51; n++) {
+    const c = cellOf(n);
+    if (c.clan || c.notes || c.status !== 'unknown' || Object.values(c.houses).some(houseHasData)) filled++;
+    if (c.status === 'cheater') cheaters++;
+    if (c.attacks.some(a => !a.avenged)) attacks++;
+    Object.values(c.houses).forEach(h => { if (h.raid.state === 'us') raided++; h.farms.forEach(f => { if (f.raid === 'us') raided++; }); });
+  }
+  $('#statLine').textContent = `Хайлендс · изучено ${filled} из 51 · читеров ${cheaters} · мы вскрыли ${raided} · мстить: ${attacks}`;
+}
+function renderLegend() {
+  $('#legend').innerHTML = `
+    <b>УСЛОВНЫЕ ОБОЗНАЧЕНИЯ</b>
+    ${Object.values(STATUSES).map(s => `<span class="lg"><i class="sw" style="border-color:${s.color};background:${s.color}66"></i>${s.name}</span>`).join('')}
+    <span class="lg"><i class="sw" style="border-color:var(--mine)"></i>наша сота</span>
+    <span class="lg" style="color:var(--text)">${emo('knife')} Нападали на нас</span>
+    <span class="lg"><i class="sw" style="border-color:var(--hit)"></i>подходит под фильтр</span>
+    <span class="lg"><i class="ring" style="border-color:var(--purple);background:#9455e688"></i>дом заселён</span>
+    <span class="lg"><i class="ring" style="border-color:var(--us);background:#7ddc3c88"></i>дом вскрыли мы</span>
+    <span class="lg"><i class="ring" style="border-color:var(--other);background:#ff9f1c88"></i>дом вскрыли другие</span>
+    <span class="lg"><i class="ring" style="border-color:var(--line-2)"></i>дом пока пуст</span>`;
+}
+
+/* =========================================================
+   Окна
+   ========================================================= */
+const overlay = $('#overlay'), modal = $('#modal');
+let ctx = null;   // {kind:'cell'|'summary'|'settings'|'wipe', ...}
+
+function openModal() { overlay.hidden = false; document.body.style.overflow = 'hidden'; }
+function closeModal() { overlay.hidden = true; document.body.style.overflow = ''; ctx = null; renderMap(); renderStats(); applyHeld(); }
+overlay.addEventListener('mousedown', e => { if (e.target === overlay) closeModal(); });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (!overlay.hidden) closeModal(); else toggleWipeMenu(false);
+});
+
+/* --- окно соты --- */
+function openCell(n, house) {
+  ctx = { kind: 'cell', n, mode: 'view', tab: 'cell', house: house || null };
+  renderCellModal(); openModal();
+}
+const segBtn = (attrs, on, label, extra = '') => `<button type="button" class="opt ${extra} ${on ? 'on' : ''}" ${attrs}>${label}</button>`;
+
+// клан и замеченные игроки — всегда на виду
+function intelHTML(n) {
+  const c = cellOf(n), st = STATUSES[c.status], pl = playersOf(n);
+  return `<div class="intel">
+    <div class="intel-row"><span class="lbl">Клан</span>${c.clan.trim() ? `<span class="clan-name">${esc(c.clan.trim())}</span>` : '<span class="none">не указан</span>'}
+      ${c.status !== 'unknown' ? `<span class="badge" style="background:${st.color};${c.status === 'suspect' || c.status === 'clean' ? 'color:#1b1b21' : ''}">${st.name}</span>` : ''}
+      ${isMine(c) ? '<span class="tag" style="border-color:var(--mine)">Наша сота</span>' : ''}</div>
+    <div class="intel-row"><span class="lbl">Замечены</span>${pl.length ? pl.map(p => `<span class="tag">${esc(p.nick)} <small>уч. ${p.plots.join(', ')}</small></span>`).join('') : '<span class="none">пока никого</span>'}</div>
+  </div>`;
+}
+
+function plotState(h) {
+  return h.raid.state === 'us' || h.farms.some(f => f.raid === 'us') ? 'us'
+       : h.raid.state === 'other' || h.farms.some(f => f.raid === 'other') ? 'other'
+       : houseHasData(h) ? 'data' : '';
+}
+function plotColor(h) {
+  if (h.color) return h.color;
+  const s = plotState(h);
+  return s === 'us' ? '#7ddc3c' : s === 'other' ? '#ff9f1c' : '#9455e6';
+}
+function plotsHTML(n) {
+  const c = cellOf(n);
+  let g = '';
+  for (let i = 1; i <= PLOTS; i++) {
+    const h = c.houses[i] || blankHouse(), [fx, fy] = PLOT_POINTS[i];
+    g += `<g class="pm${houseHasData(h) ? ' on' : ''}${ctx.house === i ? ' sel' : ''}" data-act="house" data-h="${i}" style="--c:${plotColor(h)}" role="button" aria-label="Участок ${i}"><circle cx="${(fx * PLOT_SIZE).toFixed(1)}" cy="${(fy * PLOT_SIZE).toFixed(1)}" r="${PLOT_R}"/></g>`;
+  }
+  return g;
+}
+function layoutHTML(n) {
+  const link = ctx.house ? `${WIKI_MAP}?place=settlement-plot-${ctx.house}` : WIKI_MAP;
+  return `<div class="plots-head"><b>Участки поселения</b>
+      <a class="wiki-link" id="wikiLink" href="${link}" target="_blank" rel="noopener">${ctx.house ? 'Участок ' + ctx.house + ' на карте вики' : 'Карта поселения на вики'} ↗</a></div>
+    <p class="hint">Нажмите на дом на схеме. Дом с записями или отметкой «заселён» закрашивается.</p>
+    <div class="plotmap"><img src="${window.SETTLEMENT_IMG || ''}" alt="Схема поселения с участками"><svg id="plots" viewBox="0 0 ${PLOT_SIZE} ${PLOT_SIZE}">${plotsHTML(n)}</svg></div>`;
+}
+
+function houseSummaryHTML(n, hn) {
+  const h = houseOf(n, hn);
+  const q = QUALITY.find(x => x.id === h.quality), f = FENCES.find(x => x.id === h.fence);
+  const vehs = h.vehicles.map(vehOf).filter(Boolean);
+  const rows = [];
+  if (h.nicks) rows.push(['Ники', `${emo('user')} ${esc(h.nicks)}`]);
+  if (q) rows.push(['Дом', `${emo(q.icon)} ${q.name}`]);
+  if (f) rows.push(['Забор', `${emo(f.icon)} ${f.name}`]);
+  if (h.farms.length) rows.push(['Постройки', h.farms.map(fm => `<div>${emo(FARMS[fm.type].icon)} ${FARMS[fm.type].short}${fm.raid !== 'none' ? ` — вскрыли ${fm.raid === 'us' ? 'мы' : 'другие'}${fm.by ? ' (' + esc(fm.by) + ')' : ''}` : ''}</div>`).join('')]);
+  if (vehs.length) rows.push(['Техника', vehs.map(v => `${emo(v.icon)} ${esc(v.name)}`).join(', ')]);
+  if (h.raid.state !== 'none') rows.push(['Дом вскрыт', `${emo('unlock')} ${h.raid.state === 'us' ? 'вскрыли мы' : 'вскрыли другие'}${h.raid.by ? ': ' + esc(h.raid.by) : ''}`]);
+  if (h.notes) rows.push(['Заметка', esc(h.notes)]);
+  return `<div class="box"><h3>Участок ${hn}</h3>${rows.length ? `<dl class="kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>` : '<p class="hint" style="margin:0">Пока ничего не записано.</p>'}</div>`;
+}
+
+function viewPanelHTML(n) {
+  const c = cellOf(n);
+  const hasData = c.clan || c.notes || c.attacks.length || Object.values(c.houses).some(houseHasData);
+  const open = c.attacks.filter(a => !a.avenged);
+  const noted = Object.values(c.houses).filter(houseHasData).length;
+  let html = '<div class="panel">';
+  html += `<div class="box"><h3>Сота ${n}</h3><dl class="kv">
+    <dt>Участков с записями</dt><dd>${noted} из ${PLOTS}</dd>
+    ${c.notes ? `<dt>Заметки</dt><dd>${esc(c.notes)}</dd>` : ''}
+    ${c.attacks.length ? `<dt>Нападения</dt><dd>${emo('knife')} ${c.attacks.length}, мстить: ${open.length}${open.length ? ' (' + open.map(a => esc(a.who)).join(', ') + ')' : ''}</dd>` : ''}
+  </dl></div>`;
+  html += ctx.house ? houseSummaryHTML(n, ctx.house) : '<p class="hint">Выберите участок слева, чтобы посмотреть записи.</p>';
+  html += `<div class="actions"><button class="btn primary" data-act="edit">${emo('pencil')} ${hasData ? 'Изменить информацию' : 'Добавить информацию'}</button></div></div>`;
+  return html;
+}
+
+function editPanelHTML(n) {
+  const c = cellOf(n);
+  const tabs = [['cell', 'Сота'], ['house', ctx.house ? 'Участок ' + ctx.house : 'Участок'], ['atk', 'Нападения']];
+  let body = '';
+  if (ctx.tab === 'cell') {
+    body = `
+      <div class="field"><label for="f-clan">Клан</label><input type="text" id="f-clan" data-f="clan" value="${esc(c.clan)}" placeholder="Название клана" autocomplete="off"></div>
+      <div class="field"><label for="f-status">Кто здесь живёт</label>
+        <select id="f-status" data-f="status">${Object.entries(STATUSES).map(([id, s]) => `<option value="${id}" ${c.status === id ? 'selected' : ''}>${s.name}</option>`).join('')}</select></div>
+      <div class="field"><label class="check"><input type="checkbox" data-f="mine" ${c.mine ? 'checked' : ''}> Это наша сота</label></div>
+      <div class="field"><label for="f-notes">Заметки по соте</label><textarea id="f-notes" data-f="notes" placeholder="Что важно знать о соседях">${esc(c.notes)}</textarea></div>`;
+  } else if (ctx.tab === 'house') {
+    body = ctx.house ? houseFormHTML(n, ctx.house) : '<p class="hint" style="margin:0">Нажмите на дом на схеме слева, и здесь появится его карточка.</p>';
+  } else {
+    body = attacksHTML(n);
+  }
+  return `<div class="panel">
+    <div class="tabs">${tabs.map(([id, t]) => `<button type="button" data-act="tab" data-t="${id}" class="${ctx.tab === id ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <div class="form">${body}</div>
+    <div class="actions"><button class="btn primary" data-act="view">Готово</button></div></div>`;
+}
+
+function houseFormHTML(n, hn) {
+  const h = houseOf(n, hn);
+  return `
+    <div class="field"><label class="check"><input type="checkbox" data-occ ${h.occupied ? 'checked' : ''}> Дом заселён</label></div>
+    <div class="field"><span class="lbl">Заливка дома на схеме</span><div class="opts">
+      <button type="button" class="opt ${!h.color ? 'on' : ''}" data-act="color" data-v="">Авто</button>
+      ${FILL_COLORS.map(col => `<button type="button" class="swc ${h.color === col ? 'on' : ''}" data-act="color" data-v="${col}" style="background:${col}" aria-label="Цвет ${col}"></button>`).join('')}</div></div>
+    <div class="field"><label for="h-nicks">Ники игроков (через запятую)</label>
+      <input type="text" id="h-nicks" data-hf="nicks" value="${esc(h.nicks)}" autocomplete="off"></div>
+
+    <div class="field"><span class="lbl">Качество дома</span><div class="opts">
+      ${QUALITY.map(q => segBtn(`data-act="seg" data-k="quality" data-v="${q.id}"`, h.quality === q.id, emo(q.icon) + q.name)).join('')}</div></div>
+
+    <div class="field"><span class="lbl">Забор</span><div class="opts">
+      ${FENCES.map(f => segBtn(`data-act="seg" data-k="fence" data-v="${f.id}"`, h.fence === f.id, emo(f.icon) + f.name)).join('')}</div></div>
+
+    <div class="field"><span class="lbl">Дом вскрыт</span><div class="opts">
+      ${Object.entries(RAID).map(([id, t]) => segBtn(`data-act="seg" data-k="raid" data-v="${id}"`, h.raid.state === id, t, id)).join('')}</div>
+      ${h.raid.state !== 'none' ? `<input type="text" data-hf="raidby" value="${esc(h.raid.by)}" placeholder="${h.raid.state === 'us' ? 'Кто из наших вскрыл (по желанию)' : 'Ник или клан, кто вскрыл'}" autocomplete="off">` : ''}</div>
+
+    <div class="field"><span class="lbl">Фермы и постройки</span>
+      ${h.farms.map((fm, i) => `<div class="farm"><div class="farm-h"><span>${emo(FARMS[fm.type].icon)} ${FARMS[fm.type].name}</span>
+        <button type="button" class="del" data-act="delfarm" data-i="${i}" aria-label="Удалить постройку">×</button></div>
+        <div class="opts">${Object.entries(RAID).map(([id, t]) => segBtn(`data-act="farmraid" data-i="${i}" data-v="${id}"`, fm.raid === id, id === 'none' ? 'Не вскрыта' : 'Вскрыли: ' + t.toLowerCase(), id)).join('')}</div>
+        ${fm.raid !== 'none' ? `<input type="text" class="farmby" style="width:100%" data-farmby="${i}" value="${esc(fm.by)}" placeholder="Кто вскрыл (ник или клан)" autocomplete="off">` : ''}</div>`).join('')}
+      <div class="opts">
+        <button type="button" class="opt" data-act="addfarm" data-t="plant">${emo('plus')} Плантация</button>
+        <button type="button" class="opt" data-act="addfarm" data-t="lab">${emo('plus')} Лаборатория</button></div></div>
+
+    <div class="field"><span class="lbl">Техника</span><div class="opts">
+      ${state.vehicles.map(v => segBtn(`data-act="veh" data-id="${esc(v.id)}"`, h.vehicles.includes(v.id), emo(v.icon) + esc(v.name))).join('')}</div></div>
+
+    <div class="field"><label for="h-notes">Заметка по участку</label><textarea id="h-notes" data-hf="notes">${esc(h.notes)}</textarea></div>
+    <div class="actions"><button type="button" class="btn danger small" data-act="clearhouse">Очистить участок ${hn}</button></div>`;
+}
+
+function attacksHTML(n) {
+  const c = cellOf(n);
+  return `<p class="hint" style="margin:0 0 10px">Кто нападал на нашу соту. Пока есть неотомщённые, на соте на карте рисуется нож.</p>
+    ${c.attacks.length ? c.attacks.map((a, i) => `<div class="atk ${a.avenged ? 'done' : ''}"><span class="ki emo">${EMO.knife}</span><div style="flex:1">
+      <div class="who">${esc(a.who)}</div>${a.note ? `<div>${esc(a.note)}</div>` : ''}<div class="meta">${fmtDT(a.t)}</div>
+      <label class="check"><input type="checkbox" data-avenge="${i}" ${a.avenged ? 'checked' : ''}> Отомстили</label></div>
+      <button type="button" class="del" data-act="delatk" data-i="${i}" aria-label="Удалить запись">×</button></div>`).join('') : '<p class="empty">Пока никого.</p>'}
+    <div class="add-atk"><input type="text" id="atkWho" placeholder="Ник или клан" autocomplete="off">
+      <input type="text" id="atkNote" placeholder="Что сделали (по желанию)" autocomplete="off">
+      <div class="actions"><button type="button" class="btn primary small" data-act="addatk">${emo('plus')} Записать нападение</button></div></div>`;
+}
+
+function renderCellModal() {
+  const n = ctx.n;
+  modal.className = 'dialog';
+  modal.innerHTML = `
+    <div class="m-head"><div style="min-width:0"><h2>Сота ${n}</h2><div id="mSub">${intelHTML(n)}</div></div>
+      <button type="button" class="x" data-act="close" aria-label="Закрыть">×</button></div>
+    <div class="m-body"><div id="layBox">${layoutHTML(n)}</div><div id="sidePanel">${ctx.mode === 'edit' ? editPanelHTML(n) : viewPanelHTML(n)}</div></div>`;
+}
+function refreshSide() { const el = $('#sidePanel'); if (el) el.innerHTML = ctx.mode === 'edit' ? editPanelHTML(ctx.n) : viewPanelHTML(ctx.n); }
+function refreshPlots() {
+  const g = $('#plots'); if (g) g.innerHTML = plotsHTML(ctx.n);
+  const a = $('#wikiLink');
+  if (a) { a.href = ctx.house ? `${WIKI_MAP}?place=settlement-plot-${ctx.house}` : WIKI_MAP; a.textContent = (ctx.house ? 'Участок ' + ctx.house + ' на карте вики' : 'Карта поселения на вики') + ' ↗'; }
+}
+function refreshIntel() { const el = $('#mSub'); if (el) el.innerHTML = intelHTML(ctx.n); }
+function changed() { save(); renderMap(); }
+
+/* --- окно вайпа: название, ID и календарь --- */
+function openWipeModal(id) {
+  const w = id ? state.wipes.find(x => x.id === id) : newWipe({ start: nowLocalInput() });
+  ctx = { kind: 'wipe', id, draft: { ...w } };
+  modal.className = 'dialog small';
+  modal.innerHTML = wipeFormHTML(); openModal();
+  const f = $('#w-name'); if (f) f.focus();
+}
+function wipeFormHTML() {
+  const d = ctx.draft;
+  return `<div class="m-head"><div><h2>${ctx.id ? 'Настройка вайпа' : 'Новый вайп'}</h2></div><button type="button" class="x" data-act="close" aria-label="Закрыть">×</button></div>
+  <div class="wform">
+    <div class="field"><label for="w-name">Название сервера</label><input type="text" id="w-name" data-w="name" value="${esc(d.name)}" placeholder="Например, Pine Rocas" autocomplete="off"></div>
+    <div class="field"><label for="w-id">ID сервера</label><input type="text" id="w-id" data-w="serverId" value="${esc(d.serverId)}" placeholder="Например, EU-0 3773" autocomplete="off"></div>
+    <div class="two">
+      <div class="field"><label for="w-start">Старт вайпа: дата и время</label><input type="datetime-local" id="w-start" data-w="start" value="${esc(d.start)}"></div>
+      <div class="field"><label for="w-days">Дней в вайпе</label><input type="number" id="w-days" data-w="days" min="1" max="30" value="${d.days}"></div>
+    </div>
+    <div class="actions"><button type="button" class="btn primary" data-act="wsave">Сохранить</button><button type="button" class="btn" data-act="close">Отмена</button>
+      ${ctx.id && state.wipes.length > 1 ? '<button type="button" class="btn danger" data-act="wdelete" style="margin-left:auto">Удалить вайп</button>' : ''}</div>
+  </div>`;
+}
+
+/* --- сводка --- */
+function collectRaids() {
+  const res = { house: [], lab: [], plant: [] };
+  Object.keys(state.cells).map(Number).sort((a, b) => a - b).forEach(n => {
+    const c = state.cells[n];
+    Object.keys(c.houses).map(Number).sort((a, b) => a - b).forEach(h => {
+      const hh = c.houses[h];
+      if (hh.raid.state === 'us') res.house.push({ n, h, by: hh.raid.by });
+      hh.farms.forEach(f => { if (f.raid === 'us') res[f.type].push({ n, h, by: f.by }); });
+    });
+  });
+  return res;
+}
+const sRow = (n, h, label, by, done) => `<button type="button" class="s-row ${done ? 'done' : ''}" data-act="goto" data-n="${n}" data-h="${h || ''}"><span class="n">Сота ${n}</span><span>${label}</span><span class="by">${by}</span></button>`;
+
+function summaryHTML() {
+  const tab = ctx.sumTab;
+  let body = '';
+  if (tab === 'us') {
+    const r = collectRaids();
+    const groups = [['Дома', 'house', 'home'], ['Лаборатории', 'lab', 'lab'], ['Плантации', 'plant', 'plant']];
+    body = groups.map(([t, k, ic]) => `<div class="s-group"><h3>${emo(ic)} ${t} (${r[k].length})</h3>${r[k].length ? r[k].map(x => sRow(x.n, x.h, 'участок ' + x.h, esc([cellOf(x.n).clan, x.by].filter(Boolean).join(' · ')))).join('') : '<p class="empty">Пока ничего.</p>'}</div>`).join('');
+  } else {
+    const map = new Map();
+    Object.keys(state.cells).map(Number).sort((a, b) => a - b).forEach(n => state.cells[n].attacks.forEach(a => {
+      const k = a.who.trim().toLowerCase(); if (!map.has(k)) map.set(k, { who: a.who.trim(), items: [] });
+      map.get(k).items.push({ n, a });
+    }));
+    const list = [...map.values()].sort((x, y) => y.items.filter(i => !i.a.avenged).length - x.items.filter(i => !i.a.avenged).length);
+    body = `<div class="s-group"><h3>${emo('knife')} Кому мстить</h3>${list.length ? list.map(g => {
+      const open = g.items.filter(i => !i.a.avenged).length;
+      return sRow(g.items[0].n, '', `<b>${esc(g.who)}</b> · нападений: ${g.items.length}`, open ? `мстить: ${open}` : 'отомстили', !open);
+    }).join('') : '<p class="empty">Нападений нет.</p>'}</div>`;
+  }
+  const tabs = [['us', 'Мы вскрыли'], ['atk', 'Кому мстить']];
+  const w = curWipe();
+  return `<div class="m-head"><div><h2>Сводка</h2><div class="intel"><div class="intel-row"><span class="tag">${esc((w.name || 'Без названия') + (w.serverId ? ' · ' + w.serverId : ''))}</span></div></div></div><button type="button" class="x" data-act="close" aria-label="Закрыть">×</button></div>
+    <div class="s-tabs">${tabs.map(([id, t]) => `<button type="button" data-act="sumtab" data-t="${id}" class="${tab === id ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <div class="s-body"><div class="s-box">${body}</div></div>`;
+}
+function openSummary() { ctx = { kind: 'summary', sumTab: 'us' }; modal.className = 'dialog narrow'; modal.innerHTML = summaryHTML(); openModal(); }
+$('#btnSummary').onclick = openSummary;
+
+/* --- настройки --- */
+function settingsHTML() {
+  return `<div class="m-head"><div><h2>Настройки</h2></div><button type="button" class="x" data-act="close" aria-label="Закрыть">×</button></div>
+  <div class="s-body" style="padding-top:16px"><div class="s-box" style="border-radius:12px">
+    <div class="field"><label for="s-myclan">Название нашего клана</label>
+      <input type="text" id="s-myclan" data-s="myClan" value="${esc(state.myClan)}" placeholder="Соты с этим кланом получат голубую обводку" autocomplete="off"></div>
+    <div class="field"><span class="lbl">Техника (для карточек участков и фильтров)</span>
+      ${state.vehicles.map((v, i) => `<div class="row"><button type="button" class="ic" data-act="cycleicon" data-i="${i}" title="Сменить значок">${emo(v.icon)}</button>
+        <input type="text" data-vname="${i}" value="${esc(v.name)}" autocomplete="off"><button type="button" class="del" data-act="delveh" data-i="${i}" aria-label="Удалить">×</button></div>`).join('')}
+      <div class="actions"><button type="button" class="btn small" data-act="addveh">${emo('plus')} Добавить технику</button></div></div>
+    ${cloudOn ? `<div class="field"><span class="lbl">Общая карта клана</span><div class="actions"><button type="button" class="btn" data-act="askpass">Ввести или сменить пароль клана</button></div>
+      <p class="hint">Все, кто знает пароль, видят и меняют одни и те же данные.</p></div>` : ''}
+    <div class="field"><span class="lbl">Данные</span><div class="actions">
+      <button type="button" class="btn" data-act="export">Экспорт в файл</button>
+      <button type="button" class="btn" data-act="import">Импорт из файла</button>
+      <button type="button" class="btn danger" data-act="eraseall">Стереть всё</button></div>
+      <p class="hint">${cloudOn ? 'Импорт и «Стереть всё» затронут общую карту у всех участников.' : 'Данные хранятся в этом браузере.'}</p></div>
+  </div></div>`;
+}
+function openSettings() { ctx = { kind: 'settings' }; modal.className = 'dialog narrow'; modal.innerHTML = settingsHTML(); openModal(); }
+
+function download(name) {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+$('#fileImport').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try {
+      const data = JSON.parse(rd.result);
+      if (!data || (typeof data.cells !== 'object' && typeof data.byWipe !== 'object')) throw new Error('bad');
+      if (!confirm('Заменить текущие данные данными из файла?' + (cloudOn ? '\nЭто изменит общую карту у всех.' : ''))) return;
+      state = normalize(data); bind(); save(); closeModal(); renderAll(); toast('Данные загружены');
+    } catch (err) { alert('Не получилось прочитать файл. Нужен JSON, сохранённый кнопкой «Экспорт».'); }
+  };
+  rd.readAsText(f); e.target.value = '';
+});
+
+/* =========================================================
+   События окон
+   ========================================================= */
+modal.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  const act = el.dataset.act;
+  if (act === 'close') return closeModal();
+
+  /* --- вайп --- */
+  if (ctx.kind === 'wipe') {
+    if (act === 'wsave') {
+      const d = ctx.draft; d.days = Math.max(1, Math.min(30, parseInt(d.days) || 7)); d.name = d.name.trim(); d.serverId = d.serverId.trim();
+      if (ctx.id) Object.assign(state.wipes.find(x => x.id === ctx.id), d);
+      else { state.wipes.push(d); state.byWipe[d.id] = {}; state.active = d.id; bind(); }
+      save(); closeModal(); renderAll(); toast('Вайп сохранён'); return;
+    }
+    if (act === 'wdelete') {
+      const w = state.wipes.find(x => x.id === ctx.id);
+      if (!confirm(`Удалить вайп «${w.name || 'Без названия'}» вместе со всеми его данными?` + (cloudOn ? '\nОн пропадёт и у остальных.' : ''))) return;
+      state.wipes = state.wipes.filter(x => x.id !== ctx.id); delete state.byWipe[ctx.id]; bind();
+      save(); closeModal(); renderAll(); return;
+    }
+    return;
+  }
+
+  /* --- сводка --- */
+  if (act === 'sumtab') { ctx.sumTab = el.dataset.t; modal.innerHTML = summaryHTML(); return; }
+  if (act === 'goto') { const n = Number(el.dataset.n), h = el.dataset.h ? Number(el.dataset.h) : null; closeModal(); return openCell(n, h); }
+
+  /* --- настройки --- */
+  if (ctx.kind === 'settings') {
+    const i = Number(el.dataset.i);
+    if (act === 'cycleicon') { const v = state.vehicles[i]; v.icon = VEH_ICONS[(VEH_ICONS.indexOf(v.icon) + 1) % VEH_ICONS.length]; save(); modal.innerHTML = settingsHTML(); renderFilters(); }
+    if (act === 'delveh') {
+      const v = state.vehicles[i];
+      if (!confirm(`Удалить «${v.name}»? Она пропадёт из карточек участков.`)) return;
+      Object.values(state.byWipe).forEach(b => Object.values(b).forEach(c => Object.values(c.houses).forEach(h => { h.vehicles = h.vehicles.filter(x => x !== v.id); })));
+      state.ui.filters = state.ui.filters.filter(f => f !== 'veh:' + v.id);
+      state.vehicles.splice(i, 1); save(); modal.innerHTML = settingsHTML(); renderFilters(); renderMap();
+    }
+    if (act === 'addveh') { state.vehicles.push({ id: uid(), icon: 'car', name: 'Новая техника' }); save(); modal.innerHTML = settingsHTML(); renderFilters(); }
+    if (act === 'export') { download(`legendary-detective-${stamp()}.json`); toast('Файл сохранён'); }
+    if (act === 'import') $('#fileImport').click();
+    if (act === 'askpass') askPass();
+    if (act === 'eraseall') {
+      if (!confirm('Стереть ВСЕ данные, включая все вайпы?' + (cloudOn ? '\nОни пропадут и у остальных участников.' : '') + '\nСначала лучше сделать экспорт.')) return;
+      state = defaults(); bind(); save(); closeModal(); renderAll();
+    }
+    return;
+  }
+
+  /* --- сота --- */
+  const n = ctx.n;
+  if (act === 'house') {
+    ctx.house = Number(el.dataset.h);
+    if (ctx.mode === 'edit') ctx.tab = 'house';
+    refreshPlots(); refreshSide(); return;
+  }
+  if (act === 'edit') { ctx.mode = 'edit'; ctx.tab = ctx.house ? 'house' : 'cell'; refreshSide(); return; }
+  if (act === 'view') { ctx.mode = 'view'; refreshSide(); renderMap(); renderStats(); return; }
+  if (act === 'tab') { ctx.tab = el.dataset.t; refreshSide(); return; }
+
+  const c = ensure(n);
+  const h = ctx.house && ensureHouse(n, ctx.house);
+  const after = () => { changed(); refreshPlots(); refreshIntel(); refreshSide(); };
+  if (act === 'seg' && h) {
+    const k = el.dataset.k, v = el.dataset.v;
+    if (k === 'raid') h.raid.state = v; else h[k] = h[k] === v ? '' : v;
+    return after();
+  }
+  if (act === 'veh' && h) {
+    const id = el.dataset.id;
+    h.vehicles = h.vehicles.includes(id) ? h.vehicles.filter(x => x !== id) : [...h.vehicles, id];
+    return after();
+  }
+  if (act === 'color' && h) { h.color = el.dataset.v; return after(); }
+  if (act === 'addfarm' && h) { h.farms.push({ type: el.dataset.t, raid: 'none', by: '' }); return after(); }
+  if (act === 'delfarm' && h) { h.farms.splice(Number(el.dataset.i), 1); return after(); }
+  if (act === 'farmraid' && h) { h.farms[Number(el.dataset.i)].raid = el.dataset.v; return after(); }
+  if (act === 'clearhouse' && h) {
+    if (!confirm('Очистить все записи этого участка?')) return;
+    c.houses[ctx.house] = blankHouse(); return after();
+  }
+  if (act === 'addatk') {
+    const who = $('#atkWho').value.trim(), note = $('#atkNote').value.trim();
+    if (!who) { $('#atkWho').focus(); return; }
+    c.attacks.push({ who, note, t: Date.now(), avenged: false }); return after();
+  }
+  if (act === 'delatk') { c.attacks.splice(Number(el.dataset.i), 1); return after(); }
+});
+
+modal.addEventListener('input', e => {
+  const t = e.target;
+  if (!ctx) return;
+  if (ctx.kind === 'wipe') { if (t.dataset.w) ctx.draft[t.dataset.w] = t.value; return; }
+  if (ctx.kind === 'settings') {
+    if (t.dataset.s === 'myClan') { state.myClan = t.value; save(); renderMap(); }
+    if (t.dataset.vname !== undefined) { state.vehicles[Number(t.dataset.vname)].name = t.value; save(); renderFilters(); }
+    return;
+  }
+  if (ctx.kind !== 'cell') return;
+  const n = ctx.n;
+  if (t.dataset.f === 'clan' || t.dataset.f === 'notes') { ensure(n)[t.dataset.f] = t.value; changed(); refreshIntel(); return; }
+  if (t.dataset.hf && ctx.house) {
+    const h = ensureHouse(n, ctx.house), k = t.dataset.hf;
+    if (k === 'raidby') h.raid.by = t.value; else h[k] = t.value;
+    changed(); refreshIntel(); if (k === 'nicks') refreshPlots(); return;
+  }
+  if (t.dataset.farmby !== undefined && ctx.house) { ensureHouse(n, ctx.house).farms[Number(t.dataset.farmby)].by = t.value; changed(); }
+});
+
+modal.addEventListener('change', e => {
+  const t = e.target;
+  if (!ctx || ctx.kind !== 'cell') return;
+  const n = ctx.n;
+  if (t.dataset.occ !== undefined && ctx.house) { ensureHouse(n, ctx.house).occupied = t.checked; changed(); refreshPlots(); return; }
+  if (t.dataset.f === 'status') { ensure(n).status = t.value; changed(); refreshIntel(); }
+  if (t.dataset.f === 'mine') { ensure(n).mine = t.checked; changed(); refreshIntel(); }
+  if (t.dataset.avenge !== undefined) { ensure(n).attacks[Number(t.dataset.avenge)].avenged = t.checked; changed(); refreshSide(); }
+});
+
+/* =========================================================
+   Запуск
+   ========================================================= */
+function renderAll() {
+  $('#search').value = state.ui.search;
+  renderWipeSelect(); buildWipeBar(); tickWipe(); renderFilters(); renderMap(); renderStats(); renderLegend(); setSync(syncState);
+}
+renderAll();
+setInterval(tickWipe, 1000);
+
+if (cloudOn) {
+  setInterval(() => { if (document.hidden) return; if (dirty.size) flush(); else pull(); }, 8000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); });
+  if (cloudPass) pull(); else setTimeout(askPass, 500);
+}
+
+})();

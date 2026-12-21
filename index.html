@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LEGENDARY DETECTIVE</title>
+<meta name="description" content="Клановая карта Хайлендса: соседи, участки, техника, читеры, вскрытия и нападения.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <h1>LEGENDARY<br>DETECTIVE</h1>
+    <p class="sub" id="statLine">Хайлендс · тир 3</p>
+  </div>
+
+  <section class="wipe" aria-label="Вайп">
+    <div class="wipe-row">
+      <div class="wipe-now" id="wipeNow">Настройте вайп</div>
+      <button class="link" id="wipeEdit">Настроить вайп</button>
+    </div>
+    <div class="wbar" id="wbar" role="progressbar" aria-label="Прогресс вайпа" aria-valuemin="0" aria-valuemax="100"></div>
+    <div class="wdays" id="wdays"></div>
+    <div class="wipe-meta" id="wipeMeta"></div>
+  </section>
+
+  <div class="top-right">
+    <button class="sync" id="sync" hidden></button>
+    <div class="wsel" id="wsel">
+      <button class="wsel-btn" id="wselBtn" aria-haspopup="listbox" aria-expanded="false">
+        <span class="wsel-text"><b id="wselMain">Вайп</b><small id="wselSub"></small></span>
+        <span class="caret" aria-hidden="true">▾</span>
+      </button>
+      <div class="wsel-menu" id="wselMenu" role="listbox" hidden></div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="toolbar" aria-label="Фильтры">
+    <div class="tool-row">
+      <input type="search" id="search" placeholder="Поиск по нику, клану, номеру соты, заметке">
+      <div class="seg" id="filterMode" title="Как сочетать выбранные метки">
+        <button data-m="any" class="on">любая из меток</button>
+        <button data-m="all">все сразу</button>
+      </div>
+      <button class="link" id="clearFilters">Сбросить</button>
+      <button class="btn" id="btnSummary">Сводка</button>
+    </div>
+    <div class="filters" id="filters"></div>
+  </section>
+
+  <section class="stage">
+    <svg id="map" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Карта Хайлендса"></svg>
+  </section>
+</main>
+
+<footer class="legend" id="legend"></footer>
+
+<div class="overlay" id="overlay" hidden>
+  <div class="dialog" id="modal" role="dialog" aria-modal="true"></div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="fileImport" accept="application/json,.json" hidden>
+
+<script src="config.js"></script>
+<script src="plotmap.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

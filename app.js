@@ -40,8 +40,7 @@ const STATUSES = {
   unknown: { name: 'Не указан',           color: '#4a4a56', op: 0 },
   normal:  { name: 'Обычный клан',        color: '#ffffff', op: .24 },
   suspect: { name: 'Подозрительный клан', color: '#ffe600', op: .34 },
-  cheater: { name: 'Читеры',              color: '#ff2f4f', op: .40 },
-  own:     { name: 'Свой клан',           color: '#a6ff00', op: .42 }
+  cheater: { name: 'Читеры',              color: '#ff2f4f', op: .40 }
 };
 const QUALITY = [
   { id: 'trailer', name: 'Трейлер',       icon: 'trailer' },
@@ -80,7 +79,7 @@ const DEFAULT_VEH = [
    ========================================================= */
 const uid = (p = 'v') => p + Math.random().toString(36).slice(2, 7);
 const blank = () => ({ clan: '', clanSeen: {}, status: 'unknown', notes: '', attacks: [], houses: {} });
-const blankHouse = () => ({ occupied: false, vacant: false, color: '', seen: {}, nicks: '', quality: '', fence: '', raid: { state: 'none', by: '' }, farms: [], vehicles: [], notes: '' });
+const blankHouse = () => ({ occupied: false, vacant: false, color: '', seen: {}, ours: [], nicks: '', quality: '', fence: '', raid: { state: 'none', by: '' }, farms: [], vehicles: [], notes: '' });
 const newWipe = o => Object.assign({ id: uid('w'), name: '', serverId: '', start: '', days: 7 }, o);
 function canon(v) {                       // одинаковая запись данных независимо от порядка ключей
   if (v === null || typeof v !== 'object') return JSON.stringify(v);
@@ -98,8 +97,7 @@ function defaults() {
 function normCell(raw, validVeh, migrate) {
   const c = Object.assign(blank(), raw || {});
   delete c.layout;
-  if (c.status === 'clean' || c.status === 'ally') c.status = 'normal';
-  if (c.mine && c.status === 'unknown') c.status = 'own';
+  if (c.status === 'clean' || c.status === 'ally' || c.status === 'own') c.status = 'normal';
   delete c.mine;
   if (!STATUSES[c.status]) c.status = 'unknown';
   c.clan = String(c.clan || '');
@@ -114,20 +112,26 @@ function normCell(raw, validVeh, migrate) {
     hh.raid = Object.assign({ state: 'none', by: '' }, hh.raid);
     hh.farms = Array.isArray(hh.farms) ? hh.farms : [];
     hh.seen = hh.seen && typeof hh.seen === 'object' ? hh.seen : {};
+    hh.ours = Array.isArray(hh.ours) ? hh.ours : [];
     hh.vehicles = (Array.isArray(hh.vehicles) ? hh.vehicles : []).map(v => v === 'lambo' ? 'buletti' : v).filter(v => !validVeh || validVeh.has(v));
     c.houses[h] = hh;
   }
   return c;
 }
-function normCells(raw, validVeh, migrate) {
+function normCells(raw, validVeh, migrate, ownOut) {
   const out = {};
-  for (const n in (raw || {})) out[n] = normCell(raw[n], validVeh, migrate);
+  for (const n in (raw || {})) {
+    const r = raw[n];
+    if (ownOut && r && (r.status === 'own' || r.mine)) splitClans(r.clan).forEach(x => ownOut.push(x));
+    out[n] = normCell(r, validVeh, migrate);
+  }
   return out;
 }
 function normalize(src) {
   const o = Object.assign(defaults(), src || {});
   const oldVer = !src || (src.version || 1) < 4;
   const migrate = !src || (src.version || 1) < 5;
+  const ownFound = [];
   o.version = 5;
   o.ui = Object.assign(defaults().ui, src && src.ui);
   const savedVeh = src && Array.isArray(src.vehicles) && src.vehicles.length ? src.vehicles : null;
@@ -137,14 +141,19 @@ function normalize(src) {
   if (src && Array.isArray(src.wipes) && src.wipes.length) {
     o.wipes = src.wipes.map(w => newWipe(w));
     o.byWipe = {};
-    o.wipes.forEach(w => { o.byWipe[w.id] = normCells(src.byWipe && src.byWipe[w.id], validVeh, migrate); });
+    o.wipes.forEach(w => { o.byWipe[w.id] = normCells(src.byWipe && src.byWipe[w.id], validVeh, migrate, ownFound); });
   } else {                                           // перенос старых данных: один вайп
     const w = newWipe({ id: 'w1', name: 'Мой сервер', start: (src && src.wipe && src.wipe.start) || '', days: Math.max(1, Math.min(30, parseInt(src && src.wipeDays) || 7)) });
     o.wipes = [w];
-    o.byWipe = { w1: normCells(src && src.cells, validVeh, migrate) };
+    o.byWipe = { w1: normCells(src && src.cells, validVeh, migrate, ownFound) };
     o.active = 'w1';
   }
   delete o.cells; delete o.wipe; delete o.wipeDays;
+  if (ownFound.length) {                               // кланы бывших «своих» сот остаются нашими
+    const list = splitClans(o.myClan);
+    ownFound.forEach(n => { if (!list.some(x => x.toLowerCase() === n.toLowerCase())) list.push(n); });
+    o.myClan = list.join(', ');
+  }
   return o;
 }
 function load() {
@@ -184,12 +193,23 @@ const emo = name => `<span class="emo" aria-hidden="true">${EMO[name] || ''}</sp
 const vehOf = id => state.vehicles.find(v => v.id === id);
 const sameName = (a, b) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
 function splitClans(s) { return String(s || '').split(/[,;]+/).map(x => x.trim()).filter(Boolean); }
-// выбранный статус; соты нашего клана (из настроек) считаются «Свой клан», если статус не указан
+// статус соты; если клан вписан, а статус не выбран (старые вайпы), это «Обычный клан»
 function effStatus(c) {
-  if (c.status !== 'unknown') return c.status;
-  return splitClans(c.clan).some(x => sameName(x, state.myClan)) ? 'own' : 'unknown';
+  return c.status !== 'unknown' ? c.status : splitClans(c.clan).length ? 'normal' : 'unknown';
 }
-const isMine = c => effStatus(c) === 'own';
+const ourClans = () => splitClans(state.myClan);
+const isOurClan = name => ourClans().some(x => sameName(x, name));
+function absorbOwn(raw) {                 // чужие строки со старым статусом «Свой клан»
+  if (!raw || (raw.status !== 'own' && !raw.mine)) return;
+  const list = ourClans();
+  splitClans(raw.clan).forEach(n => { if (!list.some(x => sameName(x, n))) list.push(n); });
+  state.myClan = list.join(', ');
+}
+function toggleOurClan(name) {
+  const list = ourClans().filter(x => !sameName(x, name));
+  if (list.length === ourClans().length) list.push(name);
+  state.myClan = list.join(', ');
+}
 function touchClans(c) {                  // когда клан впервые появился в базе
   const now = Date.now(), next = {};
   splitClans(c.clan).forEach(n => { const k = n.toLowerCase(); next[k] = (c.clanSeen && c.clanSeen[k]) || now; });
@@ -206,6 +226,13 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
 }
 
+function oursPlayersHTML(h) {
+  return splitNicks(h.nicks).map(n => segBtn(`data-act="ourplayer" data-v="${esc(n.toLowerCase())}"`, (h.ours || []).includes(n.toLowerCase()), '✓ ' + esc(n))).join('');
+}
+function oursRowHTML(c) {
+  const cl = splitClans(c.clan);
+  return cl.length ? cl.map(x => segBtn(`data-act="ours" data-v="${esc(x)}"`, isOurClan(x), emo('star') + esc(x) + (isOurClan(x) ? ' — наш клан' : ' — отметить нашим'))).join('') : '';
+}
 function houseHasData(h) {
   return !!(h.occupied || h.vacant || h.nicks || h.quality || h.fence || h.notes || h.farms.length || h.vehicles.length || h.raid.state !== 'none');
 }
@@ -213,6 +240,7 @@ function touchNicks(h) {                 // запоминаем, когда н�
   const now = Date.now(), next = {};
   splitNicks(h.nicks).forEach(n => { const k = n.toLowerCase(); next[k] = (h.seen && h.seen[k]) || now; });
   h.seen = next;
+  h.ours = (h.ours || []).filter(k => next[k]);      // галочка остаётся только у ников, которые ещё в списке
 }
 const splitNicks = s => String(s || '').split(/[,;\n]+/).map(x => x.trim()).filter(Boolean);
 
@@ -222,8 +250,9 @@ function playersOf(n) {
   Object.keys(cellOf(n).houses).map(Number).sort((a, b) => a - b).forEach(pn => {
     splitNicks(cellOf(n).houses[pn].nicks).forEach(nick => {
       const k = nick.toLowerCase();
-      if (!map.has(k)) map.set(k, { nick, plots: [] });
-      map.get(k).plots.push(pn);
+      if (!map.has(k)) map.set(k, { nick, plots: [], ours: false });
+      const e = map.get(k); e.plots.push(pn);
+      if ((cellOf(n).houses[pn].ours || []).includes(k)) e.ours = true;
     });
   });
   return [...map.values()];
@@ -233,6 +262,7 @@ function playersOf(n) {
 function cellFlags(c) {
   const f = new Set(), es = effStatus(c);
   if (es !== 'unknown') f.add('status:' + es);
+  if (splitClans(c.clan).some(isOurClan)) f.add('ours');
   if (es === 'cheater') f.add('cheater');
   if (c.attacks.some(a => !a.avenged)) f.add('attacked');
   return f;
@@ -251,7 +281,7 @@ function houseFlags(h) {
   return f;
 }
 function groupOf(id) {
-  if (id.startsWith('status:') || id === 'cheater' || id === 'attacked') return 'cell';
+  if (id.startsWith('status:') || id === 'cheater' || id === 'attacked' || id === 'ours') return 'cell';
   return id.startsWith('veh:') ? 'veh' : id.startsWith('farm:') ? 'farm' : id.startsWith('fence:') ? 'fence'
        : id.startsWith('raid:us:') ? 'us' : id.startsWith('raid:other:') ? 'other' : 'misc';
 }
@@ -395,6 +425,7 @@ function applyRows(rows) {
     const m = /^cell:([^:]+):(\d+)$/.exec(r.k); if (!m) return;
     const wid = m[1], n = m[2];
     if (ctx && ctx.kind === 'cell' && state.active === wid && String(ctx.n) === n) { held.set(r.k, r); return; }
+    if (!r.gone) absorbOwn(r.d);
     const val = r.gone ? null : normCell(r.d);
     const incoming = val && canon(val) !== BLANK_CANON ? canon(val) : null;
     if (incoming === (snap[r.k] ?? null)) return;        // такие данные у нас уже есть
@@ -460,10 +491,10 @@ function renderMap() {
       g += `<polygon class="hex" points="${hexPts(h)}" style="${style}"/>`;
       if (hit) g += `<polygon class="hit" points="${hexPts(h)}"/>`;
       g += `<text class="num" x="${h.x}" y="${clans.length > 1 ? h.y - 9 : hasClan ? h.y - 2 : h.y + 7}">${n}</text>`;
-      if (clans.length === 1) g += `<text class="clan" x="${h.x}" y="${h.y + 14}">${esc(shortClan(clans[0]))}</text>`;
+      if (clans.length === 1) g += `<text class="clan${isOurClan(clans[0]) ? ' ours' : ''}" x="${h.x}" y="${h.y + 14}">${esc(shortClan(clans[0]))}</text>`;
       else if (clans.length > 1) {
         const more = clans.length > 2 ? ' +' + (clans.length - 2) : '';
-        g += `<text class="clan small" x="${h.x}" y="${h.y + 7}">${esc(shortClan(clans[0], 10))}</text><text class="clan small" x="${h.x}" y="${h.y + 18}">${esc(shortClan(clans[1], 9) + more)}</text>`;
+        g += `<text class="clan small${isOurClan(clans[0]) ? ' ours' : ''}" x="${h.x}" y="${h.y + 7}">${esc(shortClan(clans[0], 10))}</text><text class="clan small${isOurClan(clans[1]) ? ' ours' : ''}" x="${h.x}" y="${h.y + 18}">${esc(shortClan(clans[1], 9) + more)}</text>`;
       }
       if (c.attacks.some(a => !a.avenged)) {
         g += `<g transform="translate(${h.x + 19} ${h.y - 24})"><circle r="11.5" fill="#1b1b21" stroke="#ff9f1c" stroke-width="1.6"/><text class="kn" y="4.6">${EMO.knife}</text></g>`;
@@ -517,15 +548,16 @@ function renderLists() {
     const c = cellOf(n), es = effStatus(c);
     splitClans(c.clan).forEach(cn => {
       const k = cn.toLowerCase(), ts = (c.clanSeen && c.clanSeen[k]) || 0;
-      if (!clans.has(k)) clans.set(k, { name: cn, cells: [], color: STATUSES[es].color, ts });
+      if (!clans.has(k)) clans.set(k, { name: cn, cells: [], color: STATUSES[es].color, ts, ours: isOurClan(cn) });
       const e = clans.get(k); if (!e.cells.includes(n)) e.cells.push(n); e.ts = Math.min(e.ts, ts);
     });
     Object.keys(c.houses).map(Number).sort((a, b) => a - b).forEach(pn => {
       const h = c.houses[pn];
       splitNicks(h.nicks).forEach(nick => {
         const k = nick.toLowerCase(), ts = (h.seen && h.seen[k]) || 0;
-        if (!players.has(k)) players.set(k, { nick, places: [], ts });
+        if (!players.has(k)) players.set(k, { nick, places: [], ts, ours: false });
         const e = players.get(k); e.places.push({ n, plot: pn }); e.ts = Math.min(e.ts, ts);
+        if ((h.ours || []).includes(k)) e.ours = true;
       });
     });
   }
@@ -537,12 +569,12 @@ function renderLists() {
   $('#plCnt').textContent = pl.length || '';
   $('#clanList').innerHTML = cl.length ? cl.map(x => `
     <div class="li${filtering && !x.cells.some(matches) ? ' dim' : ''}">
-      <button type="button" class="nm" data-n="${x.cells[0]}"><i class="dot" style="background:${x.color}"></i>${esc(x.name)}</button>
+      <button type="button" class="nm${x.ours ? ' ours' : ''}" data-n="${x.cells[0]}"><i class="dot" style="background:${x.color}"></i>${esc(x.name)}</button>
       <div class="places">${x.cells.map(n => `<button type="button" class="pl-chip" data-n="${n}">сота ${n}</button>`).join('')}</div>
     </div>`).join('') : '<p class="empty">Пока никого не заметили.</p>';
   $('#plList').innerHTML = pl.length ? pl.map(x => `
     <div class="li${filtering && !x.places.some(p => matches(p.n)) ? ' dim' : ''}">
-      <button type="button" class="nm" data-n="${x.places[0].n}" data-h="${x.places[0].plot}">${emo('user')} ${esc(x.nick)}</button>
+      <button type="button" class="nm${x.ours ? ' ours' : ''}" data-n="${x.places[0].n}" data-h="${x.places[0].plot}">${x.ours ? '<span class="okmark">✓</span>' : emo('user')} ${esc(x.nick)}</button>
       <div class="places">${x.places.map(p => `<button type="button" class="pl-chip" data-n="${p.n}" data-h="${p.plot}">сота ${p.n} · уч. ${p.plot}</button>`).join('')}</div>
     </div>`).join('') : '<p class="empty">Пока никого не заметили.</p>';
 }
@@ -560,7 +592,7 @@ function filterDefs() {
       { id: 'status:normal', icon: 'user', label: 'Обычный клан' },
       { id: 'status:suspect', icon: 'spy', label: 'Подозрительный клан' },
       { id: 'cheater', icon: 'warn', label: 'Читеры' },
-      { id: 'status:own', icon: 'star', label: 'Свой клан' },
+      { id: 'ours', icon: 'star', label: 'Наш клан' },
       { id: 'attacked', icon: 'knife', label: 'Нападали на нас' }] },
     { g: 'Техника', items: state.vehicles.map(v => ({ id: 'veh:' + v.id, icon: v.icon, label: v.name })) },
     { g: 'Постройки', items: [{ id: 'farm:plant', icon: 'plant', label: 'Плантации' }, { id: 'farm:lab', icon: 'lab', label: 'Лаборатории' }] },
@@ -685,7 +717,9 @@ function renderLegend() {
   $('#legend').innerHTML = `
     <b>УСЛОВНЫЕ ОБОЗНАЧЕНИЯ</b>
     <span class="lg">${sw('#4a4a56', 0)}нет данных</span>
-    ${['normal', 'suspect', 'cheater', 'own'].map(id => `<span class="lg">${sw(STATUSES[id].color, STATUSES[id].op + .12)}${STATUSES[id].name}</span>`).join('')}
+    ${['normal', 'suspect', 'cheater'].map(id => `<span class="lg">${sw(STATUSES[id].color, STATUSES[id].op + .12)}${STATUSES[id].name}</span>`).join('')}
+    <span class="lg"><b class="glow-name">Название</b> наш клан</span>
+    <span class="lg"><i class="ck-mini">✓</i>в доме живёт наш игрок</span>
     <span class="lg" style="color:var(--text)">${emo('knife')} Нападали на нас</span>
     <span class="lg">${sw('#4df2ff', 0)}подходит под фильтр</span>
     <span class="lg"><i class="ring" style="border-color:var(--purple);background:#9455e688"></i>дом заселён</span>
@@ -720,9 +754,9 @@ const segBtn = (attrs, on, label, extra = '') => `<button type="button" class="o
 function intelHTML(n) {
   const c = cellOf(n), es = effStatus(c), st = STATUSES[es], pl = playersOf(n), clans = splitClans(c.clan);
   return `<div class="intel">
-    <div class="intel-row"><span class="lbl">${clans.length > 1 ? 'Кланы' : 'Клан'}</span>${clans.length ? clans.map(x => `<span class="clan-name">${esc(x)}</span>`).join('<span class="none">,</span>') : '<span class="none">не указан</span>'}
+    <div class="intel-row"><span class="lbl">${clans.length > 1 ? 'Кланы' : 'Клан'}</span>${clans.length ? clans.map(x => `<span class="clan-name${isOurClan(x) ? ' ours' : ''}">${esc(x)}</span>`).join('<span class="none">,</span>') : '<span class="none">не указан</span>'}
       ${es !== 'unknown' ? `<span class="badge" style="background:${st.color};${es === 'cheater' ? '' : 'color:#1b1b21'}">${st.name}</span>` : ''}</div>
-    <div class="intel-row"><span class="lbl">Замечены</span>${pl.length ? pl.map(p => `<span class="tag">${esc(p.nick)} <small>уч. ${p.plots.join(', ')}</small></span>`).join('') : '<span class="none">пока никого</span>'}</div>
+    <div class="intel-row"><span class="lbl">Замечены</span>${pl.length ? pl.map(p => `<span class="tag${p.ours ? ' ours' : ''}">${p.ours ? '✓ ' : ''}${esc(p.nick)} <small>уч. ${p.plots.join(', ')}</small></span>`).join('') : '<span class="none">пока никого</span>'}</div>
   </div>`;
 }
 
@@ -742,7 +776,7 @@ function plotsHTML(n) {
   let g = '';
   for (let i = 1; i <= PLOTS; i++) {
     const h = c.houses[i] || blankHouse(), [fx, fy] = PLOT_POINTS[i];
-    g += `<g class="pm${houseHasData(h) ? ' on' : ''}${ctx.house === i ? ' sel' : ''}${hasHouseFilters() && houseMatches(h) ? ' flt' : ''}" data-act="house" data-h="${i}" style="--c:${plotColor(h)}" role="button" aria-label="Участок ${i}"><circle cx="${(fx * PLOT_SIZE).toFixed(1)}" cy="${(fy * PLOT_SIZE).toFixed(1)}" r="${PLOT_R}"/></g>`;
+    g += `<g class="pm${houseHasData(h) ? ' on' : ''}${ctx.house === i ? ' sel' : ''}${hasHouseFilters() && houseMatches(h) ? ' flt' : ''}" data-act="house" data-h="${i}" style="--c:${plotColor(h)}" role="button" aria-label="Участок ${i}"><circle cx="${(fx * PLOT_SIZE).toFixed(1)}" cy="${(fy * PLOT_SIZE).toFixed(1)}" r="${PLOT_R}"/>${(h.ours || []).length ? `<g class="ck" transform="translate(${(fx * PLOT_SIZE + 22).toFixed(1)} ${(fy * PLOT_SIZE - 22).toFixed(1)})"><circle r="12" fill="#14200a" stroke="#a6ff00" stroke-width="2.5"/><path d="M-5.5 0.5L-1.5 4.5L6 -4" fill="none" stroke="#a6ff00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>` : ''}</g>`;
   }
   return g;
 }
@@ -758,7 +792,7 @@ function houseSummaryHTML(n, hn) {
   const vehs = h.vehicles.map(vehOf).filter(Boolean);
   const rows = [];
   if (h.vacant) rows.push(['Участок', '⬜ пустой']); else if (h.occupied) rows.push(['Участок', emo('home') + ' заселён']);
-  if (h.nicks) rows.push(['Ники', `${emo('user')} ${esc(h.nicks)}`]);
+  if (h.nicks) rows.push(['Ники', splitNicks(h.nicks).map(x => (h.ours || []).includes(x.toLowerCase()) ? `<span class="okmark">✓</span> <b class="ours-txt">${esc(x)}</b>` : `${emo('user')} ${esc(x)}`).join('<br>')]);
   if (q) rows.push(['Дом', `${emo(q.icon)} ${q.name}`]);
   if (f) rows.push(['Забор', `${emo(f.icon)} ${f.name}`]);
   if (h.farms.length) rows.push(['Постройки', h.farms.map(fm => `<div>${emo(FARMS[fm.type].icon)} ${FARMS[fm.type].short}${fm.raid !== 'none' ? ` — вскрыли ${fm.raid === 'us' ? 'мы' : 'другие'}${fm.by ? ' (' + esc(fm.by) + ')' : ''}` : ''}</div>`).join('')]);
@@ -790,7 +824,8 @@ function editPanelHTML(n) {
   let body = '';
   if (ctx.tab === 'cell') {
     body = `
-      <div class="field"><label for="f-clan">Клан (если на соте два, через запятую)</label><input type="text" id="f-clan" data-f="clan" value="${esc(c.clan)}" placeholder="Например: Волки, Тихие" autocomplete="off"></div>
+      <div class="field"><label for="f-clan">Клан (если на соте два, через запятую)</label><input type="text" id="f-clan" data-f="clan" value="${esc(c.clan)}" placeholder="Например: Волки, Тихие" autocomplete="off">
+        <div class="opts" id="clanOurs">${oursRowHTML(c)}</div></div>
       <div class="field"><label for="f-status">Статус клана (для всей соты)</label>
         <select id="f-status" data-f="status">${Object.entries(STATUSES).map(([id, s]) => `<option value="${id}" ${c.status === id ? 'selected' : ''}>${s.name}</option>`).join('')}</select></div>
       <div class="field"><label for="f-notes">Заметки по соте</label><textarea id="f-notes" data-f="notes" placeholder="Что важно знать о соседях">${esc(c.notes)}</textarea></div>`;
@@ -816,6 +851,8 @@ function houseFormHTML(n, hn) {
       ${FILL_COLORS.map(col => `<button type="button" class="swc ${h.color === col ? 'on' : ''}" data-act="color" data-v="${col}" style="background:${col}" aria-label="Цвет ${col}"></button>`).join('')}</div></div>
     <div class="field"><label for="h-nicks">Ники игроков (через запятую)</label>
       <input type="text" id="h-nicks" data-hf="nicks" value="${esc(h.nicks)}" autocomplete="off"></div>
+
+    <div class="field" id="oursPlayers" style="${splitNicks(h.nicks).length ? '' : 'display:none'}"><span class="lbl">Кто из них наш (зелёная галочка на доме)</span><div class="opts" id="oursPlayersRow">${oursPlayersHTML(h)}</div></div>
 
     <div class="field"><span class="lbl">Качество дома</span><div class="opts">
       ${QUALITY.map(q => segBtn(`data-act="seg" data-k="quality" data-v="${q.id}"`, h.quality === q.id, emo(q.icon) + q.name)).join('')}</div></div>
@@ -947,8 +984,8 @@ $('#btnSummary').onclick = openSummary;
 function settingsHTML() {
   return `<div class="m-head"><div><h2>Настройки</h2></div><button type="button" class="x" data-act="close" aria-label="Закрыть">×</button></div>
   <div class="s-body" style="padding-top:16px"><div class="s-box" style="border-radius:12px">
-    <div class="field"><label for="s-myclan">Название нашего клана</label>
-      <input type="text" id="s-myclan" data-s="myClan" value="${esc(state.myClan)}" placeholder="Соты с этим кланом станут «Свой клан»" autocomplete="off"></div>
+    <div class="field"><label for="s-myclan">Название нашего клана (если их несколько, через запятую)</label>
+      <input type="text" id="s-myclan" data-s="myClan" value="${esc(state.myClan)}" placeholder="Название будет светиться зелёным" autocomplete="off"></div>
     <div class="field"><span class="lbl">Техника (для карточек участков и фильтров)</span>
       ${state.vehicles.map((v, i) => `<div class="row"><button type="button" class="ic" data-act="cycleicon" data-i="${i}" title="Сменить значок">${emo(v.icon)}</button>
         <input type="text" data-vname="${i}" value="${esc(v.name)}" autocomplete="off"><button type="button" class="del" data-act="delveh" data-i="${i}" aria-label="Удалить">×</button></div>`).join('')}
@@ -1072,6 +1109,12 @@ modal.addEventListener('click', e => {
     h.vehicles = h.vehicles.includes(id) ? h.vehicles.filter(x => x !== id) : [...h.vehicles, id];
     return after();
   }
+  if (act === 'ours') { toggleOurClan(el.dataset.v); changed(); refreshIntel(); const r = $('#clanOurs'); if (r) r.innerHTML = oursRowHTML(cellOf(n)); return; }
+  if (act === 'ourplayer' && h) {
+    const k = el.dataset.v;
+    h.ours = h.ours.includes(k) ? h.ours.filter(x => x !== k) : [...h.ours, k];
+    return after();
+  }
   if (act === 'occ' && h) {
     if (el.dataset.v === 'occupied') { h.occupied = !h.occupied; if (h.occupied) h.vacant = false; }
     else { h.vacant = !h.vacant; if (h.vacant) h.occupied = false; }
@@ -1111,13 +1154,20 @@ modal.addEventListener('input', e => {
       touchClans(c);
       if (c.status === 'unknown' && c.clan.trim()) { c.status = 'normal'; const sel = $('#f-status'); if (sel) sel.value = 'normal'; }
     }
-    changed(); refreshIntel(); return;
+    changed(); refreshIntel(); if (t.dataset.f === 'clan') { const r = $('#clanOurs'); if (r) r.innerHTML = oursRowHTML(c); } return;
   }
   if (t.dataset.hf && ctx.house) {
     const h = ensureHouse(n, ctx.house), k = t.dataset.hf;
     if (k === 'raidby') h.raid.by = t.value; else h[k] = t.value;
     if (k === 'nicks') touchNicks(h);
-    changed(); refreshIntel(); if (k === 'nicks') refreshPlots(); return;
+    changed(); refreshIntel();
+    if (k === 'nicks') {
+      refreshPlots();
+      const row = $('#oursPlayersRow'), box = $('#oursPlayers');
+      if (row) row.innerHTML = oursPlayersHTML(h);
+      if (box) box.style.display = splitNicks(h.nicks).length ? '' : 'none';
+    }
+    return;
   }
   if (t.dataset.farmby !== undefined && ctx.house) { ensureHouse(n, ctx.house).farms[Number(t.dataset.farmby)].by = t.value; changed(); }
 });

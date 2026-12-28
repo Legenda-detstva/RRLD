@@ -127,7 +127,6 @@ main{flex:1;width:100%;max-width:1500px;margin:0 auto;padding:18px 16px 8px}
 #search::placeholder{color:var(--dim)}
 #search:focus,.field input:focus,.field select:focus,.field textarea:focus,.add-atk input:focus,.row input:focus,.wform input:focus{border-color:var(--lime);outline:none;box-shadow:0 0 0 3px var(--lime-soft)}
 .toolbar .link{color:var(--dim)}
-.fhint{color:var(--dim);font-size:12.5px}
 .seg{display:inline-flex;border:1px solid var(--line-2);border-radius:10px;overflow:hidden}
 .seg button{background:var(--panel-3);border:0;padding:7px 13px;color:var(--dim)}
 .seg button.on{background:var(--lime-soft);color:var(--lime);box-shadow:inset 0 -2px 0 var(--lime)}
@@ -304,3 +303,15 @@ main{flex:1;width:100%;max-width:1500px;margin:0 auto;padding:18px 16px 8px}
   .stage{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* наш клан и наши игроки: зелёное свечение */
+.cell .clan.ours{fill:#b6ff2a;filter:drop-shadow(0 0 3px rgba(166,255,0,.95))}
+.li .nm.ours{color:#b6ff2a;text-shadow:0 0 9px rgba(166,255,0,.55)}
+.intel .clan-name{color:#fff}
+.intel .clan-name.ours{color:#b6ff2a;text-shadow:0 0 12px rgba(166,255,0,.75)}
+.tag.ours{border-color:#a6ff00;color:#d6ff7a}
+.okmark{color:#a6ff00;font-weight:800;text-shadow:0 0 6px rgba(166,255,0,.7)}
+.ours-txt{color:#b6ff2a}
+.glow-name{color:#b6ff2a;text-shadow:0 0 8px rgba(166,255,0,.8);font-style:italic}
+.ck-mini{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;border:2px solid #a6ff00;color:#a6ff00;font-size:10px;font-style:normal;font-weight:800;background:#14200a}
+.pm .ck{pointer-events:none}

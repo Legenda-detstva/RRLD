@@ -9,6 +9,14 @@ const S = 40, SQ3 = Math.sqrt(3), HW = SQ3 * S / 2;
 const PLOTS = 31;                                   // участков в поселении (как на карте вики)
 const PLOT_POINTS = {"1": [0.6605, 0.2988], "2": [0.7337, 0.307], "3": [0.6302, 0.1686], "4": [0.7047, 0.1779], "5": [0.8058, 0.2023], "6": [0.8465, 0.2953], "7": [0.8547, 0.386], "8": [0.443, 0.207], "9": [0.2767, 0.157], "10": [0.164, 0.1837], "11": [0.114, 0.286], "12": [0.2535, 0.257], "13": [0.3012, 0.2988], "14": [0.2465, 0.4058], "15": [0.1442, 0.3581], "16": [0.1174, 0.4221], "17": [0.157, 0.5395], "18": [0.2395, 0.6535], "19": [0.1895, 0.7093], "20": [0.1535, 0.7744], "21": [0.2802, 0.8186], "22": [0.336, 0.7477], "23": [0.7953, 0.5744], "24": [0.7814, 0.6686], "25": [0.8953, 0.6081], "26": [0.8942, 0.6942], "27": [0.6605, 0.7744], "28": [0.7116, 0.8988], "29": [0.7919, 0.8709], "30": [0.4233, 0.8686], "31": [0.5837, 0.2837]};                // центры домов на скриншоте (доли ширины и высоты)
 const PLOT_SIZE = 860, PLOT_R = 27;
+// соты вокруг звезды (блокпост): дома только слева, за забором
+const BLOCK_CELLS = new Set([33, 39, 45, 46]);
+const BLOCK = {"w": 860, "h": 849, "pts": {"1": [0.2627, 0.1099], "2": [0.1635, 0.1671], "3": [0.2504, 0.2426], "4": [0.2974, 0.2851], "5": [0.2395, 0.3958], "6": [0.1151, 0.4119], "7": [0.1534, 0.5277], "8": [0.2323, 0.6428], "9": [0.1823, 0.6963], "10": [0.1418, 0.763]}, "fence": "M277.5 0.0 L286.9 69.1 L295.6 99.6 L295.6 150.6 L299.9 171.1 L307.4 188.6 L307.4 224.0 L296.8 249.5 L257.0 298.7 L244.6 326.1 L239.0 370.9 L224.6 416.9 L229.0 453.0 L253.9 504.1 L261.4 537.0 L260.7 560.7 L197.3 623.5 L168.0 673.9 L141.3 700.1 L74.7 701.9 L65.3 706.3 L23.0 706.3 L0.0 729.3"};
+const layoutKey = n => BLOCK_CELLS.has(n) ? 'block' : 'std';
+const LAYOUTS = {
+  std:   { w: PLOT_SIZE, h: PLOT_SIZE, count: PLOTS, r: PLOT_R, pts: PLOT_POINTS, img: () => window.SETTLEMENT_IMG || '' },
+  block: { w: BLOCK.w, h: BLOCK.h, count: 10, r: 24, pts: BLOCK.pts, fence: BLOCK.fence, img: () => window.BLOCK_IMG || '' }
+};
 const FILL_COLORS = ['#c3f52a', '#f97316', '#facc15', '#22c55e', '#38bdf8', '#a855f7', '#f5f5f7'];
 
 // Хайлендс (новая раскладка): ряд, смещение в половинках соты.
@@ -59,6 +67,23 @@ const FARMS = {
   lab:   { name: 'Лаборатория',         short: 'Лаборатория', icon: 'lab' }
 };
 const RAID = { none: 'Нет', us: 'Мы', other: 'Другие' };
+const LANGS = [
+  { id: 'ru', name: 'Русский' },
+  { id: 'en', name: 'Английский' },
+  { id: 'tr', name: 'Турецкий' },
+  { id: 'ar', name: 'Арабский' },
+  { id: 'xx', name: 'Язык не разобрать' }
+];
+const star5 = (cx, cy, R, r) => Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / 5, k = i % 2 ? r : R; return (cx + k * Math.cos(a)).toFixed(2) + ',' + (cy + k * Math.sin(a)).toFixed(2); }).join(' ');
+const FLAG_BODY = {
+  ru: '<rect width="24" height="5.4" fill="#fff"/><rect y="5.3" width="24" height="5.5" fill="#0039a6"/><rect y="10.6" width="24" height="5.4" fill="#d52b1e"/>',
+  en: '<rect width="24" height="16" fill="#012169"/><path d="M0 0L24 16M24 0L0 16" stroke="#fff" stroke-width="3.2"/><path d="M0 0L24 16M24 0L0 16" stroke="#c8102e" stroke-width="1.3"/><path d="M12 0V16M0 8H24" stroke="#fff" stroke-width="5"/><path d="M12 0V16M0 8H24" stroke="#c8102e" stroke-width="2.8"/>',
+  tr: '<rect width="24" height="16" fill="#e30a17"/><circle cx="9" cy="8" r="4.6" fill="#fff"/><circle cx="10.4" cy="8" r="3.7" fill="#e30a17"/><polygon points="' + star5(15.6, 8, 2.3, .95) + '" fill="#fff"/>',
+  ar: '<rect width="24" height="16" fill="#006c35"/><rect x="5" y="4.4" width="14" height="1.7" rx=".8" fill="#fff"/><rect x="7" y="7.3" width="10" height="1.4" rx=".7" fill="#fff"/><rect x="4" y="10.9" width="16" height="1.2" rx=".6" fill="#fff"/>',
+  xx: '<rect width="24" height="16" fill="#e6e6ee"/><text x="12" y="13" font-size="12" font-weight="800" text-anchor="middle" fill="#4b4b60" font-family="sans-serif">?</text>'
+};
+const flagSVG = (id, h = 13) => `<svg class="flag" viewBox="0 0 24 16" width="${(h * 1.5).toFixed(1)}" height="${h}" aria-hidden="true">${FLAG_BODY[id] || ''}</svg>`;
+const flagNested = (id, x, y, w) => `<svg x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w}" height="${(w * 2 / 3).toFixed(1)}" viewBox="0 0 24 16" overflow="hidden"><g>${FLAG_BODY[id] || ''}</g><rect width="24" height="16" fill="none" stroke="#000" stroke-opacity=".55" stroke-width="1.2"/></svg>`;
 
 // обычные эмодзи — рисуются шрифтом системы, отдельные файлы не нужны
 const EMO = {
@@ -79,7 +104,7 @@ const DEFAULT_VEH = [
    ========================================================= */
 const uid = (p = 'v') => p + Math.random().toString(36).slice(2, 7);
 const blank = () => ({ clan: '', clanSeen: {}, status: 'unknown', notes: '', attacks: [], houses: {} });
-const blankHouse = () => ({ occupied: false, vacant: false, color: '', seen: {}, ours: [], nicks: '', quality: '', fence: '', raid: { state: 'none', by: '' }, farms: [], vehicles: [], notes: '' });
+const blankHouse = () => ({ occupied: false, vacant: false, color: '', seen: {}, ours: [], langs: [], nicks: '', quality: '', fence: '', raid: { state: 'none', by: '' }, farms: [], vehicles: [], notes: '' });
 const newWipe = o => Object.assign({ id: uid('w'), name: '', serverId: '', start: '', days: 7 }, o);
 function canon(v) {                       // одинаковая запись данных независимо от порядка ключей
   if (v === null || typeof v !== 'object') return JSON.stringify(v);
@@ -113,6 +138,7 @@ function normCell(raw, validVeh, migrate) {
     hh.farms = Array.isArray(hh.farms) ? hh.farms : [];
     hh.seen = hh.seen && typeof hh.seen === 'object' ? hh.seen : {};
     hh.ours = Array.isArray(hh.ours) ? hh.ours : [];
+    hh.langs = Array.isArray(hh.langs) ? hh.langs : [];
     hh.vehicles = (Array.isArray(hh.vehicles) ? hh.vehicles : []).map(v => v === 'lambo' ? 'buletti' : v).filter(v => !validVeh || validVeh.has(v));
     c.houses[h] = hh;
   }
@@ -122,7 +148,7 @@ function normCells(raw, validVeh, migrate, ownOut) {
   const out = {};
   for (const n in (raw || {})) {
     const r = raw[n];
-    if (ownOut && r && (r.status === 'own' || r.mine)) splitClans(r.clan).forEach(x => ownOut.push(x));
+    if (ownOut && r && (r.status === 'own' || r.mine) && splitClans(r.clan).length === 1) ownOut.push(splitClans(r.clan)[0]);
     out[n] = normCell(r, validVeh, migrate);
   }
   return out;
@@ -201,8 +227,10 @@ const ourClans = () => splitClans(state.myClan);
 const isOurClan = name => ourClans().some(x => sameName(x, name));
 function absorbOwn(raw) {                 // чужие строки со старым статусом «Свой клан»
   if (!raw || (raw.status !== 'own' && !raw.mine)) return;
+  const cl = splitClans(raw.clan);
+  if (cl.length !== 1) return;                        // на соте несколько кланов: непонятно, какой наш
   const list = ourClans();
-  splitClans(raw.clan).forEach(n => { if (!list.some(x => sameName(x, n))) list.push(n); });
+  if (!list.some(x => sameName(x, cl[0]))) list.push(cl[0]);
   state.myClan = list.join(', ');
 }
 function toggleOurClan(name) {
@@ -234,7 +262,7 @@ function oursRowHTML(c) {
   return cl.length ? cl.map(x => segBtn(`data-act="ours" data-v="${esc(x)}"`, isOurClan(x), emo('star') + esc(x) + (isOurClan(x) ? ' — наш клан' : ' — отметить нашим'))).join('') : '';
 }
 function houseHasData(h) {
-  return !!(h.occupied || h.vacant || h.nicks || h.quality || h.fence || h.notes || h.farms.length || h.vehicles.length || h.raid.state !== 'none');
+  return !!(h.occupied || h.vacant || (h.langs && h.langs.length) || h.nicks || h.quality || h.fence || h.notes || h.farms.length || h.vehicles.length || h.raid.state !== 'none');
 }
 function touchNicks(h) {                 // запоминаем, когда ник впервые появился в базе
   const now = Date.now(), next = {};
@@ -720,6 +748,7 @@ function renderLegend() {
     ${['normal', 'suspect', 'cheater'].map(id => `<span class="lg">${sw(STATUSES[id].color, STATUSES[id].op + .12)}${STATUSES[id].name}</span>`).join('')}
     <span class="lg"><b class="glow-name">Название</b> наш клан</span>
     <span class="lg"><i class="ck-mini">✓</i>в доме живёт наш игрок</span>
+    <span class="lg">${flagSVG('ru', 11)}${flagSVG('en', 11)}${flagSVG('tr', 11)}${flagSVG('ar', 11)}язык игроков в доме</span>
     <span class="lg" style="color:var(--text)">${emo('knife')} Нападали на нас</span>
     <span class="lg">${sw('#4df2ff', 0)}подходит под фильтр</span>
     <span class="lg"><i class="ring" style="border-color:var(--purple);background:#9455e688"></i>дом заселён</span>
@@ -772,18 +801,25 @@ function plotColor(h) {
   return s === 'us' ? '#7ddc3c' : s === 'other' ? '#ff9f1c' : '#9455e6';
 }
 function plotsHTML(n) {
-  const c = cellOf(n);
-  let g = '';
-  for (let i = 1; i <= PLOTS; i++) {
-    const h = c.houses[i] || blankHouse(), [fx, fy] = PLOT_POINTS[i];
-    g += `<g class="pm${houseHasData(h) ? ' on' : ''}${ctx.house === i ? ' sel' : ''}${hasHouseFilters() && houseMatches(h) ? ' flt' : ''}" data-act="house" data-h="${i}" style="--c:${plotColor(h)}" role="button" aria-label="Участок ${i}"><circle cx="${(fx * PLOT_SIZE).toFixed(1)}" cy="${(fy * PLOT_SIZE).toFixed(1)}" r="${PLOT_R}"/>${(h.ours || []).length ? `<g class="ck" transform="translate(${(fx * PLOT_SIZE + 22).toFixed(1)} ${(fy * PLOT_SIZE - 22).toFixed(1)})"><circle r="12" fill="#14200a" stroke="#a6ff00" stroke-width="2.5"/><path d="M-5.5 0.5L-1.5 4.5L6 -4" fill="none" stroke="#a6ff00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>` : ''}</g>`;
+  const c = cellOf(n), L = LAYOUTS[layoutKey(n)];
+  let g = L.fence ? `<path class="fence" d="${L.fence}"/>` : '';
+  for (let i = 1; i <= L.count; i++) {
+    const h = c.houses[i] || blankHouse(), [fx, fy] = L.pts[i];
+    const cx = fx * L.w, cy = fy * L.h;
+    const langs = (h.langs || []).slice(0, 3), fw = 21, gap = 3;
+    const fx0 = cx - (langs.length * fw + (langs.length - 1) * gap) / 2;
+    g += `<g class="pm${houseHasData(h) ? ' on' : ''}${ctx.house === i ? ' sel' : ''}${hasHouseFilters() && houseMatches(h) ? ' flt' : ''}" data-act="house" data-h="${i}" style="--c:${plotColor(h)}" role="button" aria-label="Участок ${i}"><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${L.r}"/>`
+      + (langs.length ? `<g class="langs">${langs.map((l, k) => flagNested(l, fx0 + k * (fw + gap), cy + L.r + 2, fw)).join('')}</g>` : '')
+      + ((h.ours || []).length ? `<g class="ck" transform="translate(${(cx + L.r * .8).toFixed(1)} ${(cy - L.r * .8).toFixed(1)})"><circle r="12" fill="#22c55e" stroke="#0b3d1c" stroke-width="2"/><path d="M-5.5 0.5L-1.5 4.5L6 -4" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></g>` : '')
+      + '</g>';
   }
   return g;
 }
 function layoutHTML(n) {
+  const L = LAYOUTS[layoutKey(n)], block = layoutKey(n) === 'block';
   return `<div class="plots-head"><b>Участки поселения</b></div>
-    <p class="hint">Нажмите на дом на схеме. Дом с записями или отметкой «заселён» закрашивается.</p>
-    <div class="plotmap"><img src="${window.SETTLEMENT_IMG || ''}" alt="Схема поселения с участками"><svg id="plots" viewBox="0 0 ${PLOT_SIZE} ${PLOT_SIZE}">${plotsHTML(n)}</svg></div>`;
+    <p class="hint">${block ? 'Эта сота рядом с блокпостом: дома стоят слева, за забором (жирная белая линия). ' : ''}Нажмите на дом на схеме. Дом с записями или отметкой «заселён» закрашивается.</p>
+    <div class="plotmap"><img src="${L.img()}" alt="Схема поселения с участками"><svg id="plots" viewBox="0 0 ${L.w} ${L.h}">${plotsHTML(n)}</svg></div>`;
 }
 
 function houseSummaryHTML(n, hn) {
@@ -792,6 +828,7 @@ function houseSummaryHTML(n, hn) {
   const vehs = h.vehicles.map(vehOf).filter(Boolean);
   const rows = [];
   if (h.vacant) rows.push(['Участок', '⬜ пустой']); else if (h.occupied) rows.push(['Участок', emo('home') + ' заселён']);
+  if ((h.langs || []).length) rows.push(['Язык', h.langs.map(l => flagSVG(l, 12) + ' ' + (LANGS.find(x => x.id === l) || {}).name).join('<br>')]);
   if (h.nicks) rows.push(['Ники', splitNicks(h.nicks).map(x => (h.ours || []).includes(x.toLowerCase()) ? `<span class="okmark">✓</span> <b class="ours-txt">${esc(x)}</b>` : `${emo('user')} ${esc(x)}`).join('<br>')]);
   if (q) rows.push(['Дом', `${emo(q.icon)} ${q.name}`]);
   if (f) rows.push(['Забор', `${emo(f.icon)} ${f.name}`]);
@@ -809,7 +846,7 @@ function viewPanelHTML(n) {
   const noted = Object.values(c.houses).filter(houseHasData).length;
   let html = '<div class="panel">';
   html += `<div class="box"><h3>Сота ${n}</h3><dl class="kv">
-    <dt>Участков с записями</dt><dd>${noted} из ${PLOTS}</dd>
+    <dt>Участков с записями</dt><dd>${noted} из ${LAYOUTS[layoutKey(n)].count}</dd>
     ${c.notes ? `<dt>Заметки</dt><dd>${esc(c.notes)}</dd>` : ''}
     ${c.attacks.length ? `<dt>Нападения</dt><dd>${emo('knife')} ${c.attacks.length}, мстить: ${open.length}${open.length ? ' (' + open.map(a => esc(a.who)).join(', ') + ')' : ''}</dd>` : ''}
   </dl></div>`;
@@ -853,6 +890,9 @@ function houseFormHTML(n, hn) {
       <input type="text" id="h-nicks" data-hf="nicks" value="${esc(h.nicks)}" autocomplete="off"></div>
 
     <div class="field" id="oursPlayers" style="${splitNicks(h.nicks).length ? '' : 'display:none'}"><span class="lbl">Кто из них наш (зелёная галочка на доме)</span><div class="opts" id="oursPlayersRow">${oursPlayersHTML(h)}</div></div>
+
+    <div class="field"><span class="lbl">На каком языке говорили (можно несколько)</span><div class="opts">
+      ${LANGS.map(l => segBtn(`data-act="lang" data-v="${l.id}"`, (h.langs || []).includes(l.id), flagSVG(l.id, 13) + ' ' + l.name)).join('')}</div></div>
 
     <div class="field"><span class="lbl">Качество дома</span><div class="opts">
       ${QUALITY.map(q => segBtn(`data-act="seg" data-k="quality" data-v="${q.id}"`, h.quality === q.id, emo(q.icon) + q.name)).join('')}</div></div>
@@ -1110,6 +1150,11 @@ modal.addEventListener('click', e => {
     return after();
   }
   if (act === 'ours') { toggleOurClan(el.dataset.v); changed(); refreshIntel(); const r = $('#clanOurs'); if (r) r.innerHTML = oursRowHTML(cellOf(n)); return; }
+  if (act === 'lang' && h) {
+    const k = el.dataset.v;
+    h.langs = h.langs.includes(k) ? h.langs.filter(x => x !== k) : [...h.langs, k];
+    return after();
+  }
   if (act === 'ourplayer' && h) {
     const k = el.dataset.v;
     h.ours = h.ours.includes(k) ? h.ours.filter(x => x !== k) : [...h.ours, k];

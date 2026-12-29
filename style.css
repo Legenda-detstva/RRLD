@@ -309,9 +309,10 @@ main{flex:1;width:100%;max-width:1500px;margin:0 auto;padding:18px 16px 8px}
 .li .nm.ours{color:#b6ff2a;text-shadow:0 0 9px rgba(166,255,0,.55)}
 .intel .clan-name{color:#fff}
 .intel .clan-name.ours{color:#b6ff2a;text-shadow:0 0 12px rgba(166,255,0,.75)}
-.tag.ours{border-color:#a6ff00;color:#d6ff7a}
-.okmark{color:#a6ff00;font-weight:800;text-shadow:0 0 6px rgba(166,255,0,.7)}
+.tag.ours{border-color:#22c55e;color:#d6ff7a}
+.okmark,.ck-mini{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:#22c55e;border:1.5px solid #0b3d1c;color:#fff;font-size:10px;font-weight:800;font-style:normal;line-height:1;vertical-align:middle}
 .ours-txt{color:#b6ff2a}
 .glow-name{color:#b6ff2a;text-shadow:0 0 8px rgba(166,255,0,.8);font-style:italic}
-.ck-mini{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;border:2px solid #a6ff00;color:#a6ff00;font-size:10px;font-style:normal;font-weight:800;background:#14200a}
-.pm .ck{pointer-events:none}
+.pm .ck,.pm .langs{pointer-events:none}
+.plotmap .fence{fill:none;stroke:#fff;stroke-width:8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;filter:drop-shadow(0 0 3px rgba(0,0,0,.75))}
+.flag{display:inline-block;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.5);vertical-align:-2px;margin-right:2px;overflow:hidden}
